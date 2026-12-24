@@ -1,3 +1,4 @@
+using System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -9,6 +10,8 @@ namespace YouTubeClient
     public sealed partial class PlayerPage : Page
     {
         private readonly YouTubeApiClient _api = new YouTubeApiClient(ServerSettings.Load());
+        private VideoItem _videoItem;
+        private TimeSpan? _pendingPosition;
 
         public PlayerPage()
         {
@@ -17,14 +20,55 @@ namespace YouTubeClient
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
-            var item = e.Parameter as VideoItem;
-            if (item == null)
+            _videoItem = e.Parameter as VideoItem;
+            if (_videoItem == null)
             {
                 return;
             }
-            TitleText.Text = item.Title;
-            Player.Source = _api.GetPlaybackUri(item.Url);
+            TitleText.Text = _videoItem.Title;
+            LoadStream();
+        }
+
+        private string SelectedQuality()
+        {
+            var item = QualityBox.SelectedItem as ComboBoxItem;
+            return item == null ? "360" : item.Tag as string;
+        }
+
+        private void LoadStream()
+        {
+            if (_videoItem == null)
+            {
+                return;
+            }
+            StatusText.Text = "Загрузка потока…";
+            Player.Source = _api.GetPlaybackUri(_videoItem.Url, SelectedQuality());
             Player.Play();
+        }
+
+        private void OnQualityChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_videoItem == null)
+            {
+                return;
+            }
+            _pendingPosition = Player.Position;
+            LoadStream();
+        }
+
+        private void OnMediaOpened(object sender, RoutedEventArgs e)
+        {
+            if (_pendingPosition.HasValue)
+            {
+                Player.Position = _pendingPosition.Value;
+                _pendingPosition = null;
+            }
+            StatusText.Text = string.Empty;
+        }
+
+        private void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
+        {
+            StatusText.Text = "Ошибка воспроизведения: " + e.ErrorMessage;
         }
 
         private void OnBackClick(object sender, RoutedEventArgs e)

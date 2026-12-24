@@ -1,6 +1,7 @@
 """Lightweight HTTP API + MP4 streaming proxy for the Lumia client.
 
-Standard library only; yt-dlp is used through youtube_backend.
+Standard library only; yt-dlp is used through youtube_backend and ffmpeg is
+used to mux separate video/audio streams without re-encoding.
 
 Authentication: header X-Api-Token or ?token= query parameter. The query
 parameter is required for MediaElement, which cannot set custom headers.
@@ -14,6 +15,7 @@ import argparse
 import hmac
 import json
 import os
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,10 +23,42 @@ from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
-from youtube_backend import BackendError, get_video_info, resolve_stream, search_videos, select_stream_format
+from youtube_backend import (
+    BackendError,
+    get_video_info,
+    headers_to_string,
+    resolve_stream,
+    search_videos,
+    select_stream_format,
+)
 
 STREAM_CACHE_TTL = 600
 CHUNK_SIZE = 64 * 1024
+
+
+def mux_mp4(video_url, video_headers, audio_url, audio_headers):
+    """Mux separate streams into fragmented MP4 without re-encoding."""
+    command = [
+        "ffmpeg",
+        "-loglevel",
+        "error",
+        "-headers",
+        headers_to_string(video_headers),
+        "-i",
+        video_url,
+        "-headers",
+        headers_to_string(audio_headers),
+        "-i",
+        audio_url,
+        "-c",
+        "copy",
+        "-movflags",
+        "frag_keyframe+empty_moov",
+        "-f",
+        "mp4",
+        "pipe:1",
+    ]
+    return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
 class BackendServer(ThreadingHTTPServer):
@@ -38,21 +72,21 @@ class BackendServer(ThreadingHTTPServer):
         self._stream_cache = {}
         self._cache_lock = threading.Lock()
 
-    def resolve_cached(self, url):
+    def resolve_cached(self, url, quality):
+        key = (url, quality)
         now = time.time()
         with self._cache_lock:
-            entry = self._stream_cache.get(url)
+            entry = self._stream_cache.get(key)
             if entry and entry[1] > now:
                 return entry[0]
-        stream = self.resolve_func(url)
-        direct = stream["url"]
+        stream = self.resolve_func(url, quality)
         with self._cache_lock:
-            self._stream_cache[url] = (direct, now + STREAM_CACHE_TTL)
-        return direct
+            self._stream_cache[key] = (stream, now + STREAM_CACHE_TTL)
+        return stream
 
 
 class RequestHandler(BaseHTTPRequestHandler):
-    server_version = "LumiaYouTubeBackend/1.0"
+    server_version = "LumiaYouTubeBackend/2.0"
 
     def log_message(self, fmt, *args):
         pass
@@ -91,11 +125,14 @@ class RequestHandler(BaseHTTPRequestHandler):
                 info = get_video_info(url)
                 stream = select_stream_format(info["formats"])
                 stream.pop("url", None)
+                stream.pop("headers", None)
                 info.pop("formats", None)
                 info["stream"] = stream
                 self._send_json(200, info)
+            elif parsed.path == "/api/thumb":
+                self._proxy_thumbnail(query.get("url", [""])[0])
             elif parsed.path == "/api/stream":
-                self._proxy_stream(query.get("url", [""])[0])
+                self._proxy_stream(query.get("url", [""])[0], query.get("quality", [None])[0])
             else:
                 self._send_json(404, {"error": "not found"})
         except BackendError as exc:
@@ -103,18 +140,57 @@ class RequestHandler(BaseHTTPRequestHandler):
         except (ValueError, KeyError) as exc:
             self._send_json(400, {"error": str(exc)})
 
-    def _proxy_stream(self, url):
+    def _open_upstream(self, url, headers):
+        request = urlrequest.Request(url, headers=headers)
+        return urlrequest.urlopen(request, timeout=60)
+
+    def _proxy_thumbnail(self, url):
+        if not url.startswith(("http://", "https://")):
+            self._send_json(400, {"error": "invalid thumbnail url"})
+            return
+        try:
+            upstream = self._open_upstream(url, {"User-Agent": "Mozilla/5.0"})
+        except (HTTPError, URLError) as exc:
+            self._send_json(502, {"error": "thumbnail unavailable: " + str(exc)})
+            return
+        content_type = upstream.headers.get("Content-Type")
+        if not content_type:
+            content_type = "image/webp" if url.lower().endswith(".webp") else "image/jpeg"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        length = upstream.headers.get("Content-Length")
+        if length:
+            self.send_header("Content-Length", length)
+        self.end_headers()
+        while True:
+            chunk = upstream.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            self.wfile.write(chunk)
+        upstream.close()
+
+    def _proxy_stream(self, url, quality):
         if not url:
             self._send_json(400, {"error": "missing url"})
             return
-        direct = self.server.resolve_cached(url)
-        headers = {"User-Agent": "Mozilla/5.0"}
+        try:
+            stream = self.server.resolve_cached(url, quality)
+        except BackendError as exc:
+            self._send_json(502, {"error": str(exc)})
+            return
+        if stream.get("kind") == "mux":
+            self._mux_stream(stream)
+        else:
+            self._proxy_direct(stream)
+
+    def _proxy_direct(self, stream):
+        headers = dict(stream.get("headers") or {})
+        headers.setdefault("User-Agent", "Mozilla/5.0")
         range_header = self.headers.get("Range")
         if range_header:
             headers["Range"] = range_header
-        request = urlrequest.Request(direct, headers=headers)
         try:
-            upstream = urlrequest.urlopen(request, timeout=60)
+            upstream = self._open_upstream(stream["url"], headers)
         except HTTPError as exc:
             status = exc.code if exc.code in (400, 404, 416) else 502
             self._send_json(status, {"error": "upstream: " + str(exc)})
@@ -136,6 +212,35 @@ class RequestHandler(BaseHTTPRequestHandler):
                 break
             self.wfile.write(chunk)
         upstream.close()
+
+    def _mux_stream(self, stream):
+        try:
+            process = mux_mp4(
+                stream["video_url"],
+                stream.get("video_headers") or {},
+                stream["audio_url"],
+                stream.get("audio_headers") or {},
+            )
+        except FileNotFoundError:
+            self._send_json(502, {"error": "ffmpeg is not installed on the server"})
+            return
+        first = process.stdout.read(CHUNK_SIZE)
+        if not first:
+            error = process.stderr.read().decode("utf-8", errors="replace").strip()
+            process.wait()
+            self._send_json(502, {"error": "ffmpeg: " + (error or "no data")})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp4")
+        self.end_headers()
+        self.wfile.write(first)
+        while True:
+            chunk = process.stdout.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            self.wfile.write(chunk)
+        process.stdout.close()
+        process.wait()
 
 
 def main():

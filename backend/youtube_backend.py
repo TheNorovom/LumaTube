@@ -45,6 +45,7 @@ def _entry_to_video(entry):
         "url": url,
         "duration": entry.get("duration") or 0,
         "thumbnail": thumbnail,
+        "description": entry.get("description") or "",
     }
 
 
@@ -71,44 +72,111 @@ def get_video_info(url):
     return video
 
 
-def select_stream_format(formats, max_height=720):
-    """Pick a combined H.264+AAC MP4 format for the Lumia hardware decoder."""
-    candidates = []
-    for fmt in formats:
-        vcodec = (fmt.get("vcodec") or "").lower()
-        acodec = (fmt.get("acodec") or "").lower()
-        if vcodec in ("", "none") or acodec in ("", "none"):
-            continue
-        if "avc" not in vcodec and "h264" not in vcodec:
-            continue
-        if "aac" not in acodec and "mp4a" not in acodec:
-            continue
-        if fmt.get("ext") not in (None, "mp4"):
-            continue
-        candidates.append(fmt)
-    if not candidates:
-        raise BackendError("no combined H.264+AAC MP4 format found")
+def _is_avc(fmt):
+    vcodec = (fmt.get("vcodec") or "").lower()
+    return "avc" in vcodec or "h264" in vcodec
 
-    def rank(fmt):
-        height = fmt.get("height") or 0
-        fits = 1 if (not height or height <= max_height) else 0
-        bitrate = fmt.get("tbr") or fmt.get("abr") or 0
-        return (fits, height, bitrate)
 
-    best = max(candidates, key=rank)
+def _is_aac(fmt):
+    acodec = (fmt.get("acodec") or "").lower()
+    return "aac" in acodec or "mp4a" in acodec
+
+
+def _is_combined_avc_aac(fmt):
+    vcodec = (fmt.get("vcodec") or "").lower()
+    acodec = (fmt.get("acodec") or "").lower()
+    if vcodec in ("", "none") or acodec in ("", "none"):
+        return False
+    if not _is_avc(fmt) or not _is_aac(fmt):
+        return False
+    return fmt.get("ext") in (None, "mp4") and bool(fmt.get("url"))
+
+
+def headers_to_string(headers):
+    return "".join("{0}: {1}\r\n".format(key, value) for key, value in (headers or {}).items())
+
+
+def _direct_format(fmt):
     return {
-        "url": best.get("url") or "",
-        "ext": best.get("ext") or "mp4",
-        "vcodec": best.get("vcodec"),
-        "acodec": best.get("acodec"),
-        "width": best.get("width"),
-        "height": best.get("height"),
+        "kind": "direct",
+        "url": fmt.get("url") or "",
+        "headers": fmt.get("http_headers") or {},
+        "ext": fmt.get("ext") or "mp4",
+        "vcodec": fmt.get("vcodec"),
+        "acodec": fmt.get("acodec"),
+        "width": fmt.get("width"),
+        "height": fmt.get("height"),
     }
 
 
-def resolve_stream(url):
+def _rank(fmt, max_height):
+    height = fmt.get("height") or 0
+    fits = 1 if (not height or height <= max_height) else 0
+    bitrate = fmt.get("tbr") or fmt.get("abr") or 0
+    return (fits, height, bitrate)
+
+
+def select_stream_format(formats, max_height=720):
+    """Best combined H.264+AAC MP4 format, preferring max_height or lower."""
+    candidates = [fmt for fmt in formats if _is_combined_avc_aac(fmt)]
+    if not candidates:
+        raise BackendError("no combined H.264+AAC MP4 format found")
+    return _direct_format(max(candidates, key=lambda fmt: _rank(fmt, max_height)))
+
+
+def select_separate_streams(formats, max_height):
+    """Best video-only avc1 and audio-only AAC not above max_height."""
+    videos = [
+        fmt for fmt in formats
+        if _is_avc(fmt)
+        and (fmt.get("acodec") or "none") in ("", "none")
+        and fmt.get("url")
+        and (not fmt.get("height") or fmt.get("height") <= max_height)
+    ]
+    audios = [
+        fmt for fmt in formats
+        if _is_aac(fmt)
+        and (fmt.get("vcodec") or "none") in ("", "none")
+        and fmt.get("url")
+    ]
+    if not videos or not audios:
+        return None
+    video = max(videos, key=lambda fmt: (fmt.get("height") or 0, fmt.get("tbr") or 0))
+    audio = max(audios, key=lambda fmt: fmt.get("abr") or fmt.get("tbr") or 0)
+    return {"video": video, "audio": audio}
+
+
+def resolve_stream(url, quality=None):
     info = get_video_info(url)
-    stream = select_stream_format(info["formats"])
-    if not stream["url"]:
-        raise BackendError("selected format has no direct URL")
-    return stream
+    formats = info["formats"]
+    max_height = int(quality) if quality else 720
+    combined = [fmt for fmt in formats if _is_combined_avc_aac(fmt)]
+
+    if quality:
+        exact = [fmt for fmt in combined if (fmt.get("height") or 0) == max_height]
+        if exact:
+            return _direct_format(max(exact, key=lambda fmt: fmt.get("tbr") or 0))
+
+    separate = select_separate_streams(formats, max_height)
+    if separate and (quality or not combined):
+        return {
+            "kind": "mux",
+            "video_url": separate["video"]["url"],
+            "audio_url": separate["audio"]["url"],
+            "video_headers": separate["video"].get("http_headers") or {},
+            "audio_headers": separate["audio"].get("http_headers") or {},
+            "height": max_height,
+        }
+
+    if combined:
+        return _direct_format(max(combined, key=lambda fmt: _rank(fmt, max_height)))
+    if separate:
+        return {
+            "kind": "mux",
+            "video_url": separate["video"]["url"],
+            "audio_url": separate["audio"]["url"],
+            "video_headers": separate["video"].get("http_headers") or {},
+            "audio_headers": separate["audio"].get("http_headers") or {},
+            "height": max_height,
+        }
+    raise BackendError("no playable H.264+AAC streams found")

@@ -1,3 +1,5 @@
+using Windows.UI.Xaml.Media.Imaging;
+
 namespace YouTubeClient.Models
 {
     public sealed class VideoItem
@@ -7,5 +9,6 @@ namespace YouTubeClient.Models
         public string Channel { get; set; }
         public string Url { get; set; }
         public string Duration { get; set; }
+        public BitmapImage Cover { get; set; }
     }
 }

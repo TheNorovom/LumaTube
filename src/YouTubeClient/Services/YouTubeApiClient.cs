@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Windows.Data.Json;
+using Windows.UI.Xaml.Media.Imaging;
 using YouTubeClient.Models;
 using YouTubeClient.Networking;
 
@@ -28,13 +29,17 @@ namespace YouTubeClient.Services
             for (uint i = 0; i < array.Count; i++)
             {
                 var obj = array.GetObjectAt(i);
+                string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
                 results.Add(new VideoItem
                 {
                     Id = obj.GetNamedString("id", string.Empty),
                     Title = obj.GetNamedString("title", string.Empty),
                     Channel = obj.GetNamedString("channel", string.Empty),
                     Url = obj.GetNamedString("url", string.Empty),
-                    Duration = FormatDuration(obj.GetNamedNumber("duration", 0))
+                    Duration = FormatDuration(obj.GetNamedNumber("duration", 0)),
+                    Cover = string.IsNullOrEmpty(thumbnail)
+                        ? null
+                        : new BitmapImage(GetThumbnailUri(thumbnail))
                 });
             }
             return results;
@@ -45,11 +50,27 @@ namespace YouTubeClient.Services
             return await _transport.GetStringAsync("/api/status");
         }
 
-        public Uri GetPlaybackUri(string videoPageUrl)
+        public Uri GetThumbnailUri(string thumbnailUrl)
         {
-            return new Uri(_settings.BaseAddress + "/api/stream?url="
-                + Uri.EscapeDataString(videoPageUrl)
+            if (string.IsNullOrEmpty(thumbnailUrl))
+            {
+                return null;
+            }
+            return new Uri(_settings.BaseAddress + "/api/thumb?url="
+                + Uri.EscapeDataString(thumbnailUrl)
                 + "&token=" + Uri.EscapeDataString(_settings.Token ?? string.Empty));
+        }
+
+        public Uri GetPlaybackUri(string videoPageUrl, string quality)
+        {
+            string uri = _settings.BaseAddress + "/api/stream?url="
+                + Uri.EscapeDataString(videoPageUrl)
+                + "&token=" + Uri.EscapeDataString(_settings.Token ?? string.Empty);
+            if (!string.IsNullOrEmpty(quality))
+            {
+                uri += "&quality=" + Uri.EscapeDataString(quality);
+            }
+            return new Uri(uri);
         }
 
         private static string FormatDuration(double seconds)
