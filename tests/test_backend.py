@@ -2,6 +2,7 @@ import io
 import json
 import re
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.request
@@ -351,6 +352,34 @@ class BackendServerTests(unittest.TestCase):
                 self.assertIn("bad stream", ctx.exception.read().decode())
         finally:
             self.backend.resolve_func = self.direct_resolve
+
+
+class TokenTests(unittest.TestCase):
+    def test_generates_and_reuses_token_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config" / "token.txt"
+            with mock.patch.object(backend_server, "TOKEN_PATH", path):
+                token, source = backend_server.resolve_token("", "")
+                self.assertEqual(source, "generated")
+                self.assertEqual(len(token), 64)
+                self.assertTrue(path.exists())
+                again, second_source = backend_server.resolve_token("", "")
+                self.assertEqual(second_source, "file")
+                self.assertEqual(again, token)
+
+    def test_cli_and_env_take_precedence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "token.txt"
+            with mock.patch.object(backend_server, "TOKEN_PATH", path):
+                self.assertEqual(
+                    backend_server.resolve_token("cli-token", ""),
+                    ("cli-token", "cli"),
+                )
+                self.assertEqual(
+                    backend_server.resolve_token("", "env-token"),
+                    ("env-token", "env"),
+                )
+                self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":

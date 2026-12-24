@@ -15,10 +15,12 @@ import argparse
 import hmac
 import json
 import os
+import secrets
 import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib import request as urlrequest
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
@@ -38,6 +40,7 @@ STREAM_CACHE_TTL = 600
 RESULT_CACHE_TTL = 300
 CHUNK_SIZE = 64 * 1024
 MAX_PAGE_RESULTS = 100
+TOKEN_PATH = Path.home() / ".config" / "lumia-youtube" / "token.txt"
 
 
 def mux_mp4(video_url, video_headers, audio_url, audio_headers):
@@ -301,15 +304,41 @@ class RequestHandler(BaseHTTPRequestHandler):
         process.wait()
 
 
+def resolve_token(cli_token, env_token=None):
+    """Resolve token from CLI, environment, token file or generate a new one."""
+    if cli_token:
+        return cli_token, "cli"
+    if env_token is None:
+        env_token = os.environ.get("YTF_PROXY_TOKEN", "")
+    if env_token:
+        return env_token, "env"
+    if TOKEN_PATH.exists():
+        token = TOKEN_PATH.read_text(encoding="utf-8").strip()
+        if token:
+            return token, "file"
+    token = secrets.token_hex(32)
+    TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    TOKEN_PATH.write_text(token, encoding="utf-8")
+    try:
+        TOKEN_PATH.chmod(0o600)
+    except OSError:
+        pass
+    return token, "generated"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Lumia YouTube backend proxy")
     parser.add_argument("--host", default=os.environ.get("YTF_PROXY_HOST", "0.0.0.0"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("YTF_PROXY_PORT", "8080")))
     parser.add_argument("--token", default=os.environ.get("YTF_PROXY_TOKEN", ""))
     args = parser.parse_args()
-    if not args.token:
-        raise SystemExit("Set YTF_PROXY_TOKEN or pass --token; refusing to start without auth")
-    server = BackendServer((args.host, args.port), args.token)
+    token, source = resolve_token(args.token)
+    if source in ("file", "generated"):
+        print("Token file: {0}".format(TOKEN_PATH))
+        print("Token: {0}".format(token))
+    elif source == "env":
+        print("Using token from YTF_PROXY_TOKEN")
+    server = BackendServer((args.host, args.port), token)
     print("Listening on http://{0}:{1}".format(args.host, args.port))
     try:
         server.serve_forever()
