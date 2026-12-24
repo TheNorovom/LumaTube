@@ -115,13 +115,14 @@ namespace YouTubeClient
             }
         }
 
-        private async void OnResultsScrollChanged(ScrollViewer sender, ScrollViewerViewChangedEventArgs e)
+        private async void OnResultsScrollChanged(object sender, ScrollViewerViewChangedEventArgs e)
         {
-            if (sender.ExtentHeight <= sender.ViewportHeight)
+            var scrollViewer = sender as ScrollViewer;
+            if (scrollViewer == null || scrollViewer.ExtentHeight <= scrollViewer.ViewportHeight)
             {
                 return;
             }
-            if (sender.VerticalOffset + sender.ViewportHeight >= sender.ExtentHeight - 200)
+            if (scrollViewer.VerticalOffset + scrollViewer.ViewportHeight >= scrollViewer.ExtentHeight - 200)
             {
                 await LoadMoreAsync();
             }
