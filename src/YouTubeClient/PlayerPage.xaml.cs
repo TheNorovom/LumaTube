@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media.Imaging;
@@ -143,16 +142,13 @@ namespace YouTubeClient
         private void OnFullScreenClick(object sender, RoutedEventArgs e)
         {
             _fullScreen = !_fullScreen;
-            var view = ApplicationView.GetForCurrentView();
             if (_fullScreen)
             {
-                view.TryEnterFullScreenMode();
                 PlayerRow.Height = new GridLength(1, GridUnitType.Star);
                 InfoScroll.Visibility = Visibility.Collapsed;
             }
             else
             {
-                view.TryExitFullScreenMode();
                 PlayerRow.Height = new GridLength(220);
                 InfoScroll.Visibility = Visibility.Visible;
             }
@@ -161,10 +157,6 @@ namespace YouTubeClient
         private void OnBackClick(object sender, RoutedEventArgs e)
         {
             Player.Stop();
-            if (_fullScreen)
-            {
-                ApplicationView.GetForCurrentView().TryExitFullScreenMode();
-            }
             Frame.GoBack();
         }
     }
