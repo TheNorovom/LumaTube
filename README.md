@@ -2,6 +2,9 @@
 
 Нативный UWP-проект для Microsoft Lumia 640 XL, Windows 10 Mobile 1703 (build 15063), ARMv7. Веб-просмотр, Electron и React Native не используются.
 
+> Proof of Concept, собранный с помощью ИИ под личное использование на Microsoft Lumia 640 XL (Windows 10 Mobile 1703).
+> Проект распространяется по принципу «как есть» (as-is) под лицензией **GNU GPL v3**. Архитектура и код открыты для энтузиастов.
+
 ![Build ARM APPX](https://github.com/idkwhattowritehere-production/youtube-client/actions/workflows/build.yml/badge.svg)
 
 ## Текущий статус
