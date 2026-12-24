@@ -102,6 +102,41 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertEqual(stream["kind"], "direct")
         self.assertEqual(stream["url"], "http://low")
 
+    def test_separate_streams_filter_fps_codec_and_extension(self):
+        formats = [
+            {"ext": "mp4", "vcodec": "avc1.640028", "acodec": "mp4a.40.2", "height": 360, "url": "http://low"},
+            {"ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "height": 720, "fps": 60, "url": "http://v60"},
+            {"ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "height": 720, "fps": 30, "url": "http://v30"},
+            {"ext": "webm", "vcodec": "avc1.640028", "acodec": "none", "height": 720, "fps": 30, "url": "http://webm"},
+            {"ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128, "url": "http://audio"},
+        ]
+        with mock.patch.object(youtube_backend, "get_video_info", return_value={"formats": formats}):
+            stream = youtube_backend.resolve_stream("http://watch", quality=720)
+        self.assertEqual(stream["kind"], "mux")
+        self.assertEqual(stream["video_url"], "http://v30")
+
+    def test_channel_videos_url(self):
+        self.assertEqual(
+            youtube_backend.channel_videos_url("https://www.youtube.com/@handle"),
+            "https://www.youtube.com/@handle/videos",
+        )
+        self.assertEqual(
+            youtube_backend.channel_videos_url("https://www.youtube.com/channel/UC123?x=1"),
+            "https://www.youtube.com/channel/UC123/videos",
+        )
+        self.assertEqual(
+            youtube_backend.channel_videos_url("https://www.youtube.com/@handle/videos"),
+            "https://www.youtube.com/@handle/videos",
+        )
+
+    def test_normalize_url(self):
+        self.assertEqual(
+            youtube_backend._normalize_url("//yt3.ggpht.com/avatar.jpg"),
+            "https://yt3.ggpht.com/avatar.jpg",
+        )
+        self.assertEqual(youtube_backend._normalize_url("https://example.com/a.jpg"), "https://example.com/a.jpg")
+        self.assertEqual(youtube_backend._normalize_url(""), "")
+
     def test_headers_to_string(self):
         self.assertEqual(
             youtube_backend.headers_to_string({"User-Agent": "Agent", "X-Test": "yes"}),
@@ -224,6 +259,40 @@ class BackendServerTests(unittest.TestCase):
         for name, value in (headers or {}).items():
             request.add_header(name, value)
         return urllib.request.urlopen(request, timeout=10)
+
+    def test_info_endpoint_includes_metadata_related_and_comments(self):
+        info = {
+            "id": "v1", "title": "T", "channel": "C", "channel_url": "http://channel/1",
+            "view_count": 123, "like_count": 4, "upload_date": "20240101", "description": "D",
+            "formats": [{"ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", "height": 360, "url": "http://low"}],
+        }
+        self.backend._info_cache.clear()
+        with mock.patch.object(backend_server, "get_video_info", return_value=info) as get_info, \
+                mock.patch.object(backend_server, "get_related_videos", return_value=[{"id": "r1", "title": "R"}]), \
+                mock.patch.object(backend_server, "get_comments", return_value=[{"author": "A", "text": "C"}]):
+            with self._get("/api/info?url=http://watch/1&token=" + self.token) as response:
+                payload = json.loads(response.read().decode())
+            with self._get("/api/info?url=http://watch/1&token=" + self.token) as response:
+                json.loads(response.read().decode())
+        self.assertEqual(payload["view_count"], 123)
+        self.assertEqual(payload["like_count"], 4)
+        self.assertEqual(payload["channel_url"], "http://channel/1")
+        self.assertEqual(payload["related"][0]["id"], "r1")
+        self.assertEqual(payload["comments"][0]["author"], "A")
+        self.assertEqual(get_info.call_count, 1)
+
+    def test_channel_info_endpoint(self):
+        info = {"id": "c1", "title": "Channel", "url": "http://channel/1",
+                "description": "D", "followers": 100, "thumbnail": "https://yt3.ggpht.com/a.jpg"}
+        self.backend._channel_info_cache.clear()
+        with mock.patch.object(backend_server, "get_channel_info", return_value=info) as get_info:
+            with self._get("/api/channel/info?url=http://channel/1&token=" + self.token) as response:
+                payload = json.loads(response.read().decode())
+            with self._get("/api/channel/info?url=http://channel/1&token=" + self.token) as response:
+                json.loads(response.read().decode())
+        self.assertEqual(payload["followers"], 100)
+        self.assertEqual(payload["thumbnail"], "https://yt3.ggpht.com/a.jpg")
+        self.assertEqual(get_info.call_count, 1)
 
     def test_health_is_open(self):
         with self._get("/api/health") as response:

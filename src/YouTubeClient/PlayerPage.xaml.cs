@@ -1,6 +1,8 @@
 using System;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 using YouTubeClient.Models;
 using YouTubeClient.Services;
@@ -12,21 +14,16 @@ namespace YouTubeClient
         private readonly ServerSettings _settings;
         private readonly YouTubeApiClient _api;
         private VideoItem _videoItem;
+        private VideoInfo _info;
         private TimeSpan? _pendingPosition;
+        private bool _fullScreen;
 
         public PlayerPage()
         {
             this.InitializeComponent();
             _settings = ServerSettings.Load();
             _api = new YouTubeApiClient(_settings);
-            if (_settings.LowDataMode)
-            {
-                QualityBox.SelectedIndex = 0;
-            }
-            else
-            {
-                QualityBox.SelectedIndex = 1;
-            }
+            QualityBox.SelectedIndex = _settings.LowDataMode ? 0 : 1;
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -37,8 +34,10 @@ namespace YouTubeClient
                 return;
             }
             TitleText.Text = _videoItem.Title;
+            ChannelText.Text = _videoItem.Channel;
             LoadStream();
             await HistoryStore.AddAsync(_videoItem);
+            await LoadInfoAsync();
         }
 
         private string SelectedQuality()
@@ -56,6 +55,32 @@ namespace YouTubeClient
             StatusText.Text = "Подготовка " + SelectedQuality() + "p…";
             Player.Source = _api.GetPlaybackUri(_videoItem.Url, SelectedQuality());
             Player.Play();
+        }
+
+        private async Task LoadInfoAsync()
+        {
+            try
+            {
+                _info = await _api.GetVideoInfoAsync(_videoItem.Url);
+                if (!string.IsNullOrEmpty(_info.Title))
+                {
+                    TitleText.Text = _info.Title;
+                }
+                StatsText.Text = _info.ViewCount.ToString() + " просмотров · "
+                    + _info.LikeCount.ToString() + " лайков"
+                    + (string.IsNullOrEmpty(_info.UploadDate) ? string.Empty : " · " + _info.UploadDate);
+                ChannelText.Text = _info.Channel;
+                DescriptionText.Text = _info.Description ?? string.Empty;
+                RelatedList.ItemsSource = _info.Related;
+                CommentsList.ItemsSource = _info.Comments;
+                if (_videoItem.Cover != null)
+                {
+                    ChannelAvatar.Source = _videoItem.Cover;
+                }
+            }
+            catch
+            {
+            }
         }
 
         private void OnQualityChanged(object sender, SelectionChangedEventArgs e)
@@ -83,9 +108,62 @@ namespace YouTubeClient
             StatusText.Text = "Ошибка воспроизведения: " + e.ErrorMessage;
         }
 
+        private void OnDescriptionClick(object sender, RoutedEventArgs e)
+        {
+            DescriptionText.Visibility = DescriptionText.Visibility == Visibility.Visible
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+
+        private void OnChannelClick(object sender, RoutedEventArgs e)
+        {
+            if (_info == null || string.IsNullOrEmpty(_info.ChannelUrl))
+            {
+                return;
+            }
+            var channel = new ChannelItem
+            {
+                Title = _info.Channel,
+                Url = _info.ChannelUrl,
+                Cover = ChannelAvatar.Source as BitmapImage
+            };
+            Frame.Navigate(typeof(ChannelPage), channel);
+        }
+
+        private void OnRelatedClick(object sender, ItemClickEventArgs e)
+        {
+            var item = e.ClickedItem as VideoItem;
+            if (item != null)
+            {
+                Frame.Navigate(typeof(PlayerPage), item);
+            }
+        }
+
+        private void OnFullScreenClick(object sender, RoutedEventArgs e)
+        {
+            _fullScreen = !_fullScreen;
+            var view = ApplicationView.GetForCurrentView();
+            if (_fullScreen)
+            {
+                view.TryEnterFullScreenMode();
+                PlayerRow.Height = new GridLength(1, GridUnitType.Star);
+                InfoScroll.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                view.TryExitFullScreenMode();
+                PlayerRow.Height = new GridLength(220);
+                InfoScroll.Visibility = Visibility.Visible;
+            }
+        }
+
         private void OnBackClick(object sender, RoutedEventArgs e)
         {
             Player.Stop();
+            if (_fullScreen)
+            {
+                ApplicationView.GetForCurrentView().TryExitFullScreenMode();
+            }
             Frame.GoBack();
         }
     }

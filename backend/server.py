@@ -30,7 +30,10 @@ from urllib.parse import parse_qs, urlparse
 from youtube_backend import (
     BackendError,
     get_channel_videos,
+    get_channel_info,
+    get_comments,
     get_recommendations,
+    get_related_videos,
     get_video_info,
     headers_to_string,
     resolve_stream,
@@ -62,7 +65,9 @@ def mux_mp4_to_file(video_url, video_headers, audio_url, audio_headers, output_p
         headers_to_string(audio_headers),
         "-i",
         audio_url,
-        "-c",
+        "-c:v",
+        "copy",
+        "-c:a",
         "copy",
         "-movflags",
         "+faststart",
@@ -73,6 +78,12 @@ def mux_mp4_to_file(video_url, video_headers, audio_url, audio_headers, output_p
     if result.returncode != 0:
         error = result.stderr.decode("utf-8", errors="replace").strip()
         raise BackendError("ffmpeg: " + (error or "muxing failed"))
+    if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
+        try:
+            os.remove(output_path)
+        except OSError:
+            pass
+        raise BackendError("ffmpeg: empty output file")
 
 
 class BackendServer(ThreadingHTTPServer):
@@ -90,7 +101,46 @@ class BackendServer(ThreadingHTTPServer):
         self.recommendations_func = recommendations_func
         self._stream_cache = {}
         self._results_cache = {}
+        self._info_cache = {}
+        self._channel_info_cache = {}
+        self._mux_locks = {}
         self._cache_lock = threading.Lock()
+        self._mux_locks_lock = threading.Lock()
+
+    def get_mux_lock(self, key):
+        with self._mux_locks_lock:
+            if key not in self._mux_locks:
+                self._mux_locks[key] = threading.Lock()
+            return self._mux_locks[key]
+
+    def info_cached(self, url):
+        now = time.time()
+        with self._cache_lock:
+            entry = self._info_cache.get(url)
+            if entry and entry[1] > now:
+                return entry[0]
+        info = get_video_info(url)
+        stream = select_stream_format(info["formats"])
+        stream.pop("url", None)
+        stream.pop("headers", None)
+        info.pop("formats", None)
+        info["stream"] = stream
+        info["related"] = get_related_videos(info)
+        info["comments"] = get_comments(url)
+        with self._cache_lock:
+            self._info_cache[url] = (info, now + RESULT_CACHE_TTL)
+        return info
+
+    def channel_info_cached(self, url):
+        now = time.time()
+        with self._cache_lock:
+            entry = self._channel_info_cache.get(url)
+            if entry and entry[1] > now:
+                return entry[0]
+        info = get_channel_info(url)
+        with self._cache_lock:
+            self._channel_info_cache[url] = (info, now + RESULT_CACHE_TTL)
+        return info
 
     def resolve_cached(self, url, quality):
         key = (url, quality)
@@ -196,13 +246,10 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, payload)
             elif parsed.path == "/api/info":
                 url = query.get("url", [""])[0]
-                info = get_video_info(url)
-                stream = select_stream_format(info["formats"])
-                stream.pop("url", None)
-                stream.pop("headers", None)
-                info.pop("formats", None)
-                info["stream"] = stream
-                self._send_json(200, info)
+                self._send_json(200, self.server.info_cached(url))
+            elif parsed.path == "/api/channel/info":
+                url = query.get("url", [""])[0]
+                self._send_json(200, self.server.channel_info_cached(url))
             elif parsed.path == "/api/thumb":
                 self._proxy_thumbnail(
                     query.get("url", [""])[0],
@@ -222,11 +269,13 @@ class RequestHandler(BaseHTTPRequestHandler):
         return urlrequest.urlopen(request, timeout=60)
 
     def _proxy_thumbnail(self, url, size):
+        if url.startswith("//"):
+            url = "https:" + url
+        if size == "low":
+            url = url.replace("hqdefault.jpg", "mqdefault.jpg")
         if not url.startswith(("http://", "https://")):
             self._send_json(400, {"error": "invalid thumbnail url"})
             return
-        if size == "low":
-            url = url.replace("hqdefault.jpg", "mqdefault.jpg")
         try:
             upstream = self._open_upstream(url, {"User-Agent": "Mozilla/5.0"})
         except (HTTPError, URLError) as exc:
@@ -282,19 +331,24 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def _mux_cache_file(self, url, quality, stream):
         self._ensure_cache_dir()
-        output = CACHE_DIR / (self._cache_key(url, quality) + ".mp4")
-        if output.exists() and time.time() - output.stat().st_mtime < CACHE_MAX_AGE:
+        key = self._cache_key(url, quality)
+        output = CACHE_DIR / (key + ".mp4")
+        lock = self.server.get_mux_lock(key)
+        with lock:
+            if output.exists() and time.time() - output.stat().st_mtime < CACHE_MAX_AGE:
+                return output
+            temporary = output.with_suffix(".part")
+            mux_mp4_to_file(
+                stream["video_url"],
+                stream.get("video_headers") or {},
+                stream["audio_url"],
+                stream.get("audio_headers") or {},
+                temporary,
+            )
+            temporary.rename(output)
+            if not output.exists() or output.stat().st_size == 0:
+                raise BackendError("ffmpeg: empty output file")
             return output
-        temporary = output.with_suffix(".part")
-        mux_mp4_to_file(
-            stream["video_url"],
-            stream.get("video_headers") or {},
-            stream["audio_url"],
-            stream.get("audio_headers") or {},
-            temporary,
-        )
-        temporary.rename(output)
-        return output
 
     def _serve_file(self, path):
         file_size = path.stat().st_size

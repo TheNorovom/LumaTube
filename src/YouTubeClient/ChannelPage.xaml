@@ -8,27 +8,37 @@
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" />
-        <ColumnDefinition Width="Auto" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-      <Button Content="Назад" Click="OnBackClick" MinHeight="40" />
-      <Image Grid.Column="1"
-             Source="{Binding Cover}"
-             Width="48"
-             Height="48"
-             Margin="8,0,0,0"
-             Stretch="UniformToFill" />
-      <TextBlock x:Name="ChannelTitle"
-                 Grid.Column="2"
-                 Foreground="White"
-                 FontSize="20"
-                 VerticalAlignment="Center"
-                 Margin="8,0,0,0"
-                 TextWrapping="Wrap" />
-    </Grid>
+    <StackPanel>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Button Content="Назад" Click="OnBackClick" MinHeight="40" />
+        <Image x:Name="ChannelAvatar"
+               Grid.Column="1"
+               Width="48"
+               Height="48"
+               Margin="8,0,0,0"
+               Stretch="UniformToFill" />
+        <StackPanel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">
+          <TextBlock x:Name="ChannelTitle"
+                     Foreground="White"
+                     FontSize="20"
+                     TextWrapping="Wrap" />
+          <TextBlock x:Name="ChannelFollowers"
+                     Foreground="#FFB0B0B0"
+                     FontSize="13" />
+          <TextBlock x:Name="ChannelDescription"
+                     Foreground="#FF808080"
+                     FontSize="12"
+                     MaxLines="2"
+                     TextTrimming="CharacterEllipsis"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
     <ListView x:Name="VideosList"
               Grid.Row="1"
               Margin="0,12,0,0"
@@ -44,12 +54,12 @@
         <DataTemplate>
           <Grid Margin="0,4">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="112" />
+              <ColumnDefinition Width="88" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Grid Width="112" Height="68" Background="#FF000000">
+            <Grid Width="88" Height="88" Background="#FF000000">
               <Image Source="{Binding Cover}"
-                     Stretch="Uniform"
+                     Stretch="UniformToFill"
                      HorizontalAlignment="Center"
                      VerticalAlignment="Center" />
               <Border HorizontalAlignment="Right"
@@ -65,7 +75,7 @@
               <TextBlock Text="{Binding Title}"
                          Foreground="White"
                          FontSize="15"
-                         MaxLines="2"
+                         MaxLines="3"
                          TextTrimming="CharacterEllipsis"
                          TextWrapping="Wrap" />
               <TextBlock Text="{Binding Subtitle}"

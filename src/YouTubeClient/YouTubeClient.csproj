@@ -59,6 +59,7 @@
     <Compile Include="Models\VideoItem.cs" />
     <Compile Include="Models\ChannelItem.cs" />
     <Compile Include="Models\SearchPage.cs" />
+    <Compile Include="Models\VideoInfo.cs" />
     <Compile Include="Services\YouTubeApiClient.cs" />
     <Compile Include="Services\VisualTree.cs" />
     <Compile Include="Services\HistoryStore.cs" />

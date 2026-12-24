@@ -31,12 +31,16 @@ namespace YouTubeClient
             {
                 return;
             }
-            DataContext = _channel;
             ChannelTitle.Text = _channel.Title;
+            if (_channel.Cover != null)
+            {
+                ChannelAvatar.Source = _channel.Cover;
+            }
             _offset = 0;
             _hasMore = true;
             _videos.Clear();
             await LoadMoreAsync();
+            await LoadChannelInfoAsync();
         }
 
         private async Task LoadMoreAsync()
@@ -64,6 +68,30 @@ namespace YouTubeClient
             finally
             {
                 _loadingMore = false;
+            }
+        }
+
+        private async Task LoadChannelInfoAsync()
+        {
+            try
+            {
+                var info = await _api.GetChannelInfoAsync(_channel.Url);
+                if (!string.IsNullOrEmpty(info.Title))
+                {
+                    ChannelTitle.Text = info.Title;
+                }
+                ChannelFollowers.Text = info.Followers > 0
+                    ? info.Followers.ToString() + " подписчиков"
+                    : string.Empty;
+                ChannelDescription.Text = info.Description ?? string.Empty;
+                if (!string.IsNullOrEmpty(info.ThumbnailUrl))
+                {
+                    ChannelAvatar.Source = new Windows.UI.Xaml.Media.Imaging.BitmapImage(
+                        _api.GetThumbnailUri(info.ThumbnailUrl));
+                }
+            }
+            catch
+            {
             }
         }
 

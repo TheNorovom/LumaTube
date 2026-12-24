@@ -31,6 +31,14 @@ def _options(**extra):
     return options
 
 
+def _normalize_url(url):
+    if not url:
+        return ""
+    if url.startswith("//"):
+        return "https:" + url
+    return url
+
+
 def _entry_to_video(entry):
     video_id = entry.get("id") or ""
     url = entry.get("webpage_url") or entry.get("url") or ""
@@ -40,9 +48,13 @@ def _entry_to_video(entry):
         thumbnail = "https://i.ytimg.com/vi/{0}/hqdefault.jpg".format(video_id)
     else:
         thumbnails = entry.get("thumbnails") or []
-        thumbnail = entry.get("thumbnail") or ""
-        if not thumbnail and thumbnails:
-            thumbnail = thumbnails[-1].get("url") or ""
+        thumbnail = _normalize_url(entry.get("thumbnail") or "")
+        if not thumbnail:
+            for item in thumbnails:
+                candidate = _normalize_url(item.get("url") or "")
+                if candidate:
+                    thumbnail = candidate
+                    break
     return {
         "id": video_id,
         "title": entry.get("title") or "",
@@ -85,9 +97,13 @@ def search_channels(query, limit=100):
         if channel_url and not channel_url.startswith("http") and channel_id:
             channel_url = "https://www.youtube.com/channel/" + channel_id
         thumbnails = entry.get("thumbnails") or []
-        thumbnail = entry.get("thumbnail") or ""
-        if not thumbnail and thumbnails:
-            thumbnail = thumbnails[-1].get("url") or ""
+        thumbnail = _normalize_url(entry.get("thumbnail") or "")
+        if not thumbnail:
+            for item in thumbnails:
+                candidate = _normalize_url(item.get("url") or "")
+                if candidate:
+                    thumbnail = candidate
+                    break
         results.append({
             "id": channel_id,
             "title": entry.get("title") or "",
@@ -98,13 +114,18 @@ def search_channels(query, limit=100):
     return results[:limit]
 
 
-def get_channel_videos(url, limit=100):
+def channel_videos_url(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid channel url")
+    base = url.split("?")[0].rstrip("/")
+    if base.endswith("/videos"):
+        return base
+    return base + "/videos"
+
+
+def get_channel_videos(url, limit=100):
     limit = max(1, min(int(limit), 100))
-    target = url.rstrip("/")
-    if not target.endswith("/videos"):
-        target += "/videos"
+    target = channel_videos_url(url)
     yt_dlp = _ydl()
     with yt_dlp.YoutubeDL(_options(extract_flat=True)) as ydl:
         info = ydl.extract_info(target, download=False)
@@ -123,8 +144,59 @@ def get_video_info(url):
     with yt_dlp.YoutubeDL(_options()) as ydl:
         info = ydl.extract_info(url, download=False)
     video = _entry_to_video(info)
+    video["channel_url"] = info.get("channel_url") or ""
+    video["view_count"] = info.get("view_count") or 0
+    video["like_count"] = info.get("like_count") or 0
+    video["upload_date"] = info.get("upload_date") or ""
     video["formats"] = info.get("formats") or []
     return video
+
+
+def get_channel_info(url):
+    if not url or not url.startswith("http"):
+        raise BackendError("invalid channel url")
+    yt_dlp = _ydl()
+    with yt_dlp.YoutubeDL(_options()) as ydl:
+        info = ydl.extract_info(url, download=False)
+    thumbnails = info.get("thumbnails") or []
+    thumbnail = _normalize_url(info.get("thumbnail") or "")
+    if not thumbnail:
+        for item in thumbnails:
+            candidate = _normalize_url(item.get("url") or "")
+            if candidate:
+                thumbnail = candidate
+                break
+    return {
+        "id": info.get("channel_id") or info.get("id") or "",
+        "title": info.get("title") or info.get("channel") or info.get("uploader") or "",
+        "url": info.get("webpage_url") or info.get("channel_url") or url,
+        "description": info.get("description") or "",
+        "followers": info.get("channel_follower_count") or info.get("follower_count") or 0,
+        "thumbnail": thumbnail,
+    }
+
+
+def get_related_videos(info, limit=10):
+    query = info.get("title") or ""
+    if not query:
+        return []
+    video_id = info.get("id") or ""
+    related = search_videos(query, limit + 1)
+    return [item for item in related if item.get("id") != video_id][:limit]
+
+
+def get_comments(url, limit=15):
+    yt_dlp = _ydl()
+    options = _options(getcomments=True, max_comments=["15", "15", "0", "0"])
+    with yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.extract_info(url, download=False)
+    comments = []
+    for comment in (info.get("comments") or [])[:limit]:
+        comments.append({
+            "author": comment.get("author") or comment.get("user") or "",
+            "text": comment.get("text") or "",
+        })
+    return comments
 
 
 def _is_avc(fmt):
@@ -194,7 +266,9 @@ def select_separate_streams(formats, max_height):
     """Best video-only avc1 and audio-only AAC not above max_height."""
     videos = [
         fmt for fmt in formats
-        if _is_avc(fmt)
+        if (fmt.get("vcodec") or "").lower().startswith("avc1")
+        and fmt.get("ext") == "mp4"
+        and (fmt.get("fps") or 30) <= 30
         and (fmt.get("acodec") or "none") in ("", "none")
         and fmt.get("url")
         and (not fmt.get("height") or fmt.get("height") <= max_height)

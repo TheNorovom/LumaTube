@@ -46,19 +46,7 @@ namespace YouTubeClient.Services
             var array = root.GetNamedArray("results");
             for (uint i = 0; i < array.Count; i++)
             {
-                var obj = array.GetObjectAt(i);
-                string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
-                page.Items.Add(new ChannelItem
-                {
-                    Id = obj.GetNamedString("id", string.Empty),
-                    Title = obj.GetNamedString("title", string.Empty),
-                    Url = obj.GetNamedString("url", string.Empty),
-                    Description = obj.GetNamedString("description", string.Empty),
-                    Subtitle = obj.GetNamedString("description", string.Empty),
-                    Cover = string.IsNullOrEmpty(thumbnail)
-                        ? null
-                        : new BitmapImage(GetThumbnailUri(thumbnail))
-                });
+                page.Items.Add(CreateChannelItem(array.GetObjectAt(i)));
             }
             return page;
         }
@@ -69,6 +57,46 @@ namespace YouTubeClient.Services
                 "/api/channel?url=" + Uri.EscapeDataString(channelUrl)
                 + "&offset=" + offset + "&limit=" + limit);
             return ParseVideos(json);
+        }
+
+        public async Task<VideoInfo> GetVideoInfoAsync(string url)
+        {
+            string json = await _transport.GetStringAsync("/api/info?url=" + Uri.EscapeDataString(url));
+            var root = JsonObject.Parse(json);
+            var info = new VideoInfo
+            {
+                Id = root.GetNamedString("id", string.Empty),
+                Title = root.GetNamedString("title", string.Empty),
+                Channel = root.GetNamedString("channel", string.Empty),
+                ChannelUrl = root.GetNamedString("channel_url", string.Empty),
+                ViewCount = (long)root.GetNamedNumber("view_count", 0),
+                LikeCount = (long)root.GetNamedNumber("like_count", 0),
+                UploadDate = root.GetNamedString("upload_date", string.Empty),
+                Description = root.GetNamedString("description", string.Empty)
+            };
+            var related = root.GetNamedArray("related");
+            for (uint i = 0; i < related.Count; i++)
+            {
+                info.Related.Add(CreateVideoItem(related.GetObjectAt(i)));
+            }
+            var comments = root.GetNamedArray("comments");
+            for (uint i = 0; i < comments.Count; i++)
+            {
+                var obj = comments.GetObjectAt(i);
+                info.Comments.Add(new CommentItem
+                {
+                    Author = obj.GetNamedString("author", string.Empty),
+                    Text = obj.GetNamedString("text", string.Empty)
+                });
+            }
+            return info;
+        }
+
+        public async Task<ChannelItem> GetChannelInfoAsync(string channelUrl)
+        {
+            string json = await _transport.GetStringAsync(
+                "/api/channel/info?url=" + Uri.EscapeDataString(channelUrl));
+            return CreateChannelItem(JsonObject.Parse(json));
         }
 
         public async Task<string> CheckStatusAsync()
@@ -114,23 +142,48 @@ namespace YouTubeClient.Services
             var array = root.GetNamedArray("results");
             for (uint i = 0; i < array.Count; i++)
             {
-                var obj = array.GetObjectAt(i);
-                string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
-                page.Items.Add(new VideoItem
-                {
-                    Id = obj.GetNamedString("id", string.Empty),
-                    Title = obj.GetNamedString("title", string.Empty),
-                    Channel = obj.GetNamedString("channel", string.Empty),
-                    Url = obj.GetNamedString("url", string.Empty),
-                    Duration = FormatDuration(obj.GetNamedNumber("duration", 0)),
-                    Subtitle = obj.GetNamedString("channel", string.Empty),
-                    ThumbnailUrl = thumbnail,
-                    Cover = string.IsNullOrEmpty(thumbnail)
-                        ? null
-                        : new BitmapImage(GetThumbnailUri(thumbnail))
-                });
+                page.Items.Add(CreateVideoItem(array.GetObjectAt(i)));
             }
             return page;
+        }
+
+        private VideoItem CreateVideoItem(JsonObject obj)
+        {
+            string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
+            string channel = obj.GetNamedString("channel", string.Empty);
+            return new VideoItem
+            {
+                Id = obj.GetNamedString("id", string.Empty),
+                Title = obj.GetNamedString("title", string.Empty),
+                Channel = channel,
+                Subtitle = channel,
+                Url = obj.GetNamedString("url", string.Empty),
+                Duration = FormatDuration(obj.GetNamedNumber("duration", 0)),
+                ThumbnailUrl = thumbnail,
+                Cover = string.IsNullOrEmpty(thumbnail)
+                    ? null
+                    : new BitmapImage(GetThumbnailUri(thumbnail))
+            };
+        }
+
+        private ChannelItem CreateChannelItem(JsonObject obj)
+        {
+            string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
+            string description = obj.GetNamedString("description", string.Empty);
+            string title = obj.GetNamedString("title", string.Empty);
+            return new ChannelItem
+            {
+                Id = obj.GetNamedString("id", string.Empty),
+                Title = title,
+                Url = obj.GetNamedString("url", string.Empty),
+                Description = description,
+                Subtitle = string.IsNullOrEmpty(description) ? title : description,
+                ThumbnailUrl = thumbnail,
+                Followers = (long)obj.GetNamedNumber("followers", 0),
+                Cover = string.IsNullOrEmpty(thumbnail)
+                    ? null
+                    : new BitmapImage(GetThumbnailUri(thumbnail))
+            };
         }
 
         private static string FormatDuration(double seconds)

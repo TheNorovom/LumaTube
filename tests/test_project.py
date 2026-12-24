@@ -82,6 +82,7 @@ class ProjectTests(unittest.TestCase):
             "Models\\VideoItem.cs",
             "Models\\ChannelItem.cs",
             "Models\\SearchPage.cs",
+            "Models\\VideoInfo.cs",
             "Services\\YouTubeApiClient.cs",
             "Services\\VisualTree.cs",
             "Services\\HistoryStore.cs",

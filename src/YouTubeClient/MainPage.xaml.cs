@@ -29,11 +29,19 @@ namespace YouTubeClient
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
-            _api = new YouTubeApiClient(ServerSettings.Load());
+            var settings = ServerSettings.Load();
+            _api = new YouTubeApiClient(settings);
             if (!_initialized)
             {
                 _initialized = true;
-                await LoadMoreAsync();
+                if (!string.IsNullOrWhiteSpace(settings.Host) && !string.IsNullOrWhiteSpace(settings.Token))
+                {
+                    await LoadMoreAsync();
+                }
+                else
+                {
+                    StatusText.Text = "Укажите адрес сервера и токен в настройках.";
+                }
             }
         }
 
