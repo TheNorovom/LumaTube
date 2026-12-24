@@ -18,8 +18,8 @@
         <Button Content="Назад" Click="OnBackClick" MinHeight="40" />
         <Image x:Name="ChannelAvatar"
                Grid.Column="1"
-               Width="48"
-               Height="48"
+               Width="64"
+               Height="64"
                Margin="8,0,0,0"
                Stretch="UniformToFill" />
         <StackPanel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center">

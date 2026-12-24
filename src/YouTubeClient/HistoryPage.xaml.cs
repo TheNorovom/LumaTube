@@ -37,7 +37,7 @@ namespace YouTubeClient
                     ThumbnailUrl = entry.ThumbnailUrl,
                     Cover = string.IsNullOrEmpty(entry.ThumbnailUrl)
                         ? null
-                        : new BitmapImage(_api.GetThumbnailUri(entry.ThumbnailUrl))
+                        : new BitmapImage(_api.GetThumbnailUri(entry.ThumbnailUrl, true))
                 });
             }
             StatusText.Text = _items.Count == 0 ? "История пуста." : "Записей: " + _items.Count;

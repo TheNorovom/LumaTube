@@ -145,12 +145,14 @@ namespace YouTubeClient
             if (_fullScreen)
             {
                 PlayerRow.Height = new GridLength(1, GridUnitType.Star);
-                InfoScroll.Visibility = Visibility.Collapsed;
+                InfoHeader.Visibility = Visibility.Collapsed;
+                InfoPivot.Visibility = Visibility.Collapsed;
             }
             else
             {
                 PlayerRow.Height = new GridLength(220);
-                InfoScroll.Visibility = Visibility.Visible;
+                InfoHeader.Visibility = Visibility.Visible;
+                InfoPivot.Visibility = Visibility.Visible;
             }
         }
 

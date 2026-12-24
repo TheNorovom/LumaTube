@@ -6,6 +6,7 @@
     <Grid.RowDefinitions>
       <RowDefinition x:Name="PlayerRow" Height="220" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
@@ -35,56 +36,57 @@
               MinHeight="40" />
     </StackPanel>
 
-    <ScrollViewer x:Name="InfoScroll" Grid.Row="2">
-      <StackPanel Margin="12">
-        <TextBlock x:Name="TitleText"
-                   Foreground="White"
-                   FontSize="20"
-                   TextWrapping="Wrap" />
-        <TextBlock x:Name="StatsText"
-                   Foreground="#FFB0B0B0"
-                   FontSize="13"
-                   Margin="0,4,0,0" />
-        <Button x:Name="ChannelButton"
-                Click="OnChannelClick"
-                Margin="0,8,0,0"
-                HorizontalAlignment="Left"
-                Background="#FF202020"
-                Foreground="White">
-          <StackPanel Orientation="Horizontal">
-            <Image x:Name="ChannelAvatar"
-                   Width="32"
-                   Height="32"
-                   Margin="0,0,8,0"
-                   Stretch="UniformToFill" />
-            <TextBlock x:Name="ChannelText"
-                       Foreground="White"
-                       FontSize="14"
-                       VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="DescriptionButton"
-                Content="Описание"
-                Click="OnDescriptionClick"
-                Margin="0,8,0,0"
-                HorizontalAlignment="Left"
-                MinHeight="36" />
-        <TextBlock x:Name="DescriptionText"
-                   Foreground="#FFB0B0B0"
-                   FontSize="14"
-                   TextWrapping="Wrap"
-                   Visibility="Collapsed"
-                   Margin="0,4,0,0" />
+    <StackPanel x:Name="InfoHeader" Grid.Row="2" Margin="12">
+      <TextBlock x:Name="TitleText"
+                 Foreground="White"
+                 FontSize="20"
+                 TextWrapping="Wrap" />
+      <TextBlock x:Name="StatsText"
+                 Foreground="#FFB0B0B0"
+                 FontSize="13"
+                 Margin="0,4,0,0" />
+      <Button x:Name="ChannelButton"
+              Click="OnChannelClick"
+              Margin="0,8,0,0"
+              HorizontalAlignment="Left"
+              Background="#FF202020"
+              Foreground="White">
+        <StackPanel Orientation="Horizontal">
+          <Image x:Name="ChannelAvatar"
+                 Width="32"
+                 Height="32"
+                 Margin="0,0,8,0"
+                 Stretch="UniformToFill" />
+          <TextBlock x:Name="ChannelText"
+                     Foreground="White"
+                     FontSize="14"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="DescriptionButton"
+              Content="Описание"
+              Click="OnDescriptionClick"
+              Margin="0,8,0,0"
+              HorizontalAlignment="Left"
+              MinHeight="36" />
+      <TextBlock x:Name="DescriptionText"
+                 Foreground="#FFB0B0B0"
+                 FontSize="14"
+                 TextWrapping="Wrap"
+                 Visibility="Collapsed"
+                 Margin="0,4,0,0" />
+      <TextBlock x:Name="StatusText"
+                 Foreground="#FFB0B0B0"
+                 FontSize="13"
+                 TextWrapping="Wrap"
+                 Margin="0,8,0,0" />
+    </StackPanel>
 
-        <TextBlock Text="Похожие видео"
-                   Foreground="White"
-                   FontSize="18"
-                   Margin="0,16,0,4" />
+    <Pivot x:Name="InfoPivot" Grid.Row="3">
+      <PivotItem Header="Похожие">
         <ListView x:Name="RelatedList"
                   IsItemClickEnabled="True"
-                  ItemClick="OnRelatedClick"
-                  ScrollViewer.VerticalScrollMode="Disabled"
-                  ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                  ItemClick="OnRelatedClick">
           <ListView.ItemTemplate>
             <DataTemplate>
               <Grid Margin="0,4">
@@ -121,34 +123,29 @@
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
-
-        <TextBlock Text="Комментарии"
-                   Foreground="White"
-                   FontSize="18"
-                   Margin="0,16,0,4" />
-        <ItemsControl x:Name="CommentsList">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <StackPanel Margin="0,4">
-                <TextBlock Text="{Binding Author}"
-                           Foreground="White"
-                           FontSize="13"
-                           FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Text}"
-                           Foreground="#FFB0B0B0"
-                           FontSize="13"
-                           TextWrapping="Wrap" />
-              </StackPanel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-
-        <TextBlock x:Name="StatusText"
-                   Foreground="#FFB0B0B0"
-                   FontSize="13"
-                   TextWrapping="Wrap"
-                   Margin="0,8,0,0" />
-      </StackPanel>
-    </ScrollViewer>
+      </PivotItem>
+      <PivotItem Header="Комментарии">
+        <ScrollViewer>
+          <ItemsControl x:Name="CommentsList" Margin="12">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,0,0,12">
+                  <TextBlock Text="{Binding Author}"
+                             Foreground="White"
+                             FontSize="13"
+                             FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Text}"
+                             Foreground="#FFB0B0B0"
+                             FontSize="13"
+                             TextWrapping="Wrap"
+                             Margin="0,4,0,0" />
+                  <Border Height="1" Background="#FF2A2A2A" Margin="0,8,0,0" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </PivotItem>
+    </Pivot>
   </Grid>
 </Page>

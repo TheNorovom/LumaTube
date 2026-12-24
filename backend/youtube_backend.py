@@ -114,13 +114,17 @@ def search_channels(query, limit=100):
     return results[:limit]
 
 
-def channel_videos_url(url):
+def channel_base_url(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid channel url")
     base = url.split("?")[0].rstrip("/")
     if base.endswith("/videos"):
-        return base
-    return base + "/videos"
+        base = base[:-len("/videos")]
+    return base
+
+
+def channel_videos_url(url):
+    return channel_base_url(url) + "/videos"
 
 
 def get_channel_videos(url, limit=100):
@@ -152,12 +156,21 @@ def get_video_info(url):
     return video
 
 
+def format_subscribers(count):
+    count = int(count or 0)
+    if count >= 1000000:
+        return "{0:.1f}M подписчиков".format(count / 1000000)
+    if count >= 1000:
+        return "{0:.1f}K подписчиков".format(count / 1000)
+    return "{0} подписчиков".format(count)
+
+
 def get_channel_info(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid channel url")
     yt_dlp = _ydl()
     with yt_dlp.YoutubeDL(_options()) as ydl:
-        info = ydl.extract_info(url, download=False)
+        info = ydl.extract_info(channel_base_url(url), download=False)
     thumbnails = info.get("thumbnails") or []
     thumbnail = _normalize_url(info.get("thumbnail") or "")
     if not thumbnail:
@@ -166,12 +179,14 @@ def get_channel_info(url):
             if candidate:
                 thumbnail = candidate
                 break
+    followers = info.get("channel_follower_count") or info.get("follower_count") or 0
     return {
         "id": info.get("channel_id") or info.get("id") or "",
         "title": info.get("title") or info.get("channel") or info.get("uploader") or "",
         "url": info.get("webpage_url") or info.get("channel_url") or url,
         "description": info.get("description") or "",
-        "followers": info.get("channel_follower_count") or info.get("follower_count") or 0,
+        "followers": followers,
+        "subscriber_count": format_subscribers(followers),
         "thumbnail": thumbnail,
     }
 

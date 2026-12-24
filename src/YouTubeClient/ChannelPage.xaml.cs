@@ -39,8 +39,7 @@ namespace YouTubeClient
             _offset = 0;
             _hasMore = true;
             _videos.Clear();
-            await LoadMoreAsync();
-            await LoadChannelInfoAsync();
+            await Task.WhenAll(LoadMoreAsync(), LoadChannelInfoAsync());
         }
 
         private async Task LoadMoreAsync()
@@ -80,9 +79,9 @@ namespace YouTubeClient
                 {
                     ChannelTitle.Text = info.Title;
                 }
-                ChannelFollowers.Text = info.Followers > 0
-                    ? info.Followers.ToString() + " подписчиков"
-                    : string.Empty;
+                ChannelFollowers.Text = !string.IsNullOrEmpty(info.SubscriberCount)
+                    ? info.SubscriberCount
+                    : (info.Followers > 0 ? info.Followers.ToString() + " подписчиков" : string.Empty);
                 ChannelDescription.Text = info.Description ?? string.Empty;
                 if (!string.IsNullOrEmpty(info.ThumbnailUrl))
                 {

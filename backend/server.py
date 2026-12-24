@@ -14,6 +14,7 @@ Environment / CLI:
 import argparse
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
@@ -84,6 +85,44 @@ def mux_mp4_to_file(video_url, video_headers, audio_url, audio_headers, output_p
         except OSError:
             pass
         raise BackendError("ffmpeg: empty output file")
+
+
+def crop_thumbnail_square(data):
+    """Center-crop a thumbnail to a square; fall back to the original bytes."""
+    try:
+        from PIL import Image
+        image = Image.open(io.BytesIO(data))
+        width, height = image.size
+        side = int(height * 9 / 16)
+        if side <= 0 or side > width or side > height:
+            side = min(width, height)
+        left = (width - side) // 2
+        top = (height - side) // 2
+        image = image.crop((left, top, left + side, top + side))
+        output = io.BytesIO()
+        image.save(output, format="JPEG")
+        return output.getvalue()
+    except Exception:
+        pass
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg", "-loglevel", "error",
+                "-i", "pipe:0",
+                "-vf", "crop=ih*9/16:ih*9/16",
+                "-f", "image2",
+                "-vcodec", "mjpeg",
+                "pipe:1",
+            ],
+            input=data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        if result.returncode == 0 and result.stdout:
+            return result.stdout
+    except Exception:
+        pass
+    return None
 
 
 class BackendServer(ThreadingHTTPServer):
@@ -254,6 +293,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._proxy_thumbnail(
                     query.get("url", [""])[0],
                     query.get("size", [""])[0],
+                    query.get("square", [""])[0],
                 )
             elif parsed.path == "/api/stream":
                 self._proxy_stream(query.get("url", [""])[0], query.get("quality", [None])[0])
@@ -268,7 +308,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         request = urlrequest.Request(url, headers=headers)
         return urlrequest.urlopen(request, timeout=60)
 
-    def _proxy_thumbnail(self, url, size):
+    def _proxy_thumbnail(self, url, size, square):
         if url.startswith("//"):
             url = "https:" + url
         if size == "low":
@@ -284,18 +324,18 @@ class RequestHandler(BaseHTTPRequestHandler):
         content_type = upstream.headers.get("Content-Type")
         if not content_type:
             content_type = "image/webp" if url.lower().endswith(".webp") else "image/jpeg"
+        data = upstream.read()
+        upstream.close()
+        if square == "1":
+            cropped = crop_thumbnail_square(data)
+            if cropped:
+                data = cropped
+                content_type = "image/jpeg"
         self.send_response(200)
         self.send_header("Content-Type", content_type)
-        length = upstream.headers.get("Content-Length")
-        if length:
-            self.send_header("Content-Length", length)
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        while True:
-            chunk = upstream.read(CHUNK_SIZE)
-            if not chunk:
-                break
-            self.wfile.write(chunk)
-        upstream.close()
+        self.wfile.write(data)
 
     def _proxy_stream(self, url, quality):
         if not url:

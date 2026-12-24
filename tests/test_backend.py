@@ -137,6 +137,21 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertEqual(youtube_backend._normalize_url("https://example.com/a.jpg"), "https://example.com/a.jpg")
         self.assertEqual(youtube_backend._normalize_url(""), "")
 
+    def test_format_subscribers(self):
+        self.assertEqual(youtube_backend.format_subscribers(1200000), "1.2M подписчиков")
+        self.assertEqual(youtube_backend.format_subscribers(1500), "1.5K подписчиков")
+        self.assertEqual(youtube_backend.format_subscribers(42), "42 подписчиков")
+
+    def test_channel_base_url(self):
+        self.assertEqual(
+            youtube_backend.channel_base_url("https://www.youtube.com/@handle/videos"),
+            "https://www.youtube.com/@handle",
+        )
+        self.assertEqual(
+            youtube_backend.channel_base_url("https://www.youtube.com/channel/UC123/"),
+            "https://www.youtube.com/channel/UC123",
+        )
+
     def test_headers_to_string(self):
         self.assertEqual(
             youtube_backend.headers_to_string({"User-Agent": "Agent", "X-Test": "yes"}),
@@ -283,7 +298,8 @@ class BackendServerTests(unittest.TestCase):
 
     def test_channel_info_endpoint(self):
         info = {"id": "c1", "title": "Channel", "url": "http://channel/1",
-                "description": "D", "followers": 100, "thumbnail": "https://yt3.ggpht.com/a.jpg"}
+                "description": "D", "followers": 100, "subscriber_count": "100 подписчиков",
+                "thumbnail": "https://yt3.ggpht.com/a.jpg"}
         self.backend._channel_info_cache.clear()
         with mock.patch.object(backend_server, "get_channel_info", return_value=info) as get_info:
             with self._get("/api/channel/info?url=http://channel/1&token=" + self.token) as response:
@@ -291,6 +307,7 @@ class BackendServerTests(unittest.TestCase):
             with self._get("/api/channel/info?url=http://channel/1&token=" + self.token) as response:
                 json.loads(response.read().decode())
         self.assertEqual(payload["followers"], 100)
+        self.assertEqual(payload["subscriber_count"], "100 подписчиков")
         self.assertEqual(payload["thumbnail"], "https://yt3.ggpht.com/a.jpg")
         self.assertEqual(get_info.call_count, 1)
 
@@ -382,6 +399,18 @@ class BackendServerTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers.get("Content-Type"), "image/jpeg")
             self.assertEqual(response.read(), b"JPEGDATA")
+
+    def test_thumbnail_square_crop(self):
+        path = "/api/thumb?url=" + self.upstream_base + "/thumb&square=1&token=" + self.token
+        with mock.patch.object(backend_server, "crop_thumbnail_square", return_value=b"SQUARE"):
+            with self._get(path) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get("Content-Type"), "image/jpeg")
+                self.assertEqual(response.headers.get("Content-Length"), str(len(b"SQUARE")))
+                self.assertEqual(response.read(), b"SQUARE")
+        with mock.patch.object(backend_server, "crop_thumbnail_square", return_value=None):
+            with self._get(path) as response:
+                self.assertEqual(response.read(), b"JPEGDATA")
 
     def test_thumbnail_low_size_uses_mqdefault(self):
         path = ("/api/thumb?url=" + self.upstream_base + "/vi/abc/hqdefault.jpg"

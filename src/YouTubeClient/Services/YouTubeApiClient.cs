@@ -104,7 +104,7 @@ namespace YouTubeClient.Services
             return await _transport.GetStringAsync("/api/status");
         }
 
-        public Uri GetThumbnailUri(string thumbnailUrl)
+        public Uri GetThumbnailUri(string thumbnailUrl, bool square = false)
         {
             if (string.IsNullOrEmpty(thumbnailUrl))
             {
@@ -116,6 +116,10 @@ namespace YouTubeClient.Services
             if (_settings.LowDataMode)
             {
                 uri += "&size=low";
+            }
+            if (square)
+            {
+                uri += "&square=1";
             }
             return new Uri(uri);
         }
@@ -162,7 +166,7 @@ namespace YouTubeClient.Services
                 ThumbnailUrl = thumbnail,
                 Cover = string.IsNullOrEmpty(thumbnail)
                     ? null
-                    : new BitmapImage(GetThumbnailUri(thumbnail))
+                    : new BitmapImage(GetThumbnailUri(thumbnail, true))
             };
         }
 
@@ -180,6 +184,7 @@ namespace YouTubeClient.Services
                 Subtitle = string.IsNullOrEmpty(description) ? title : description,
                 ThumbnailUrl = thumbnail,
                 Followers = (long)obj.GetNamedNumber("followers", 0),
+                SubscriberCount = obj.GetNamedString("subscriber_count", string.Empty),
                 Cover = string.IsNullOrEmpty(thumbnail)
                     ? null
                     : new BitmapImage(GetThumbnailUri(thumbnail))
