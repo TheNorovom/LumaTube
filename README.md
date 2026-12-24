@@ -8,21 +8,22 @@
 > Proof of Concept, built with AI for personal use on the Microsoft Lumia 640 XL (Windows 10 Mobile 1703).
 > The project is provided «as is» under the **GNU GPL v3** license. The architecture and code are open to enthusiasts.
 
-![Build ARM APPX](https://github.com/idkwhattowritehere-production/youtube-client/actions/workflows/build.yml/badge.svg)
+![Build ARM APPX](https://github.com/TheNorovom/youtube-client/actions/workflows/build.yml/badge.svg)
 
 ## Текущий статус
 
-Реализован первый измеримый milestone — этапы 1–2:
+Реализованы milestones 1–3:
 
 - решение и приложение с `TargetPlatformVersion` и `TargetPlatformMinVersion` `10.0.15063.0`;
 - конфигурации `Debug|ARM` и `Release|ARM` с .NET Native;
 - нативная тёмная XAML-оболочка без WebView;
-- собственный HTTPS-транспорт на `Windows.Web.Http.HttpClient` и проверка соединения кнопкой в интерфейсе;
+- собственный HTTPS-транспорт на `Windows.Web.Http.HttpClient` для общения с сервером-прокси и проверка соединения;
 - манифест только для `Windows.Mobile` с capability `internetClient`;
 - GitHub Actions на `windows-2022`, устанавливающий VS2017 Build Tools и Windows 10 SDK `10.0.15063.468`, собирающий оба APPX и проверяющий манифест и подпись;
-- статические проверки target/min-версии, ARM и отсутствия WebView.
+- статические проверки target/min-версии, ARM и отсутствия WebView;
+- backend-прокси на Python для Arch Linux, экран настроек сервера, поиск видео с лентой результатов и воспроизведение через `MediaElement` (`PlayerPage`) — детали в разделе «Сервер-прокси и поиск (milestone 3)».
 
-Не реализованы главная лента, поиск, плеер, каналы, подписки, избранное и история. Полный Fluent Design для build 15063 также не заявлен: интерфейс пока использует компактные элементы Windows 10 Mobile с тёмной темой. Установка на реальном Lumia в песочнице не выполнялась.
+По-прежнему не реализованы каналы, подписки, избранное и история. Полный Fluent Design для build 15063 также не заявлен: интерфейс использует компактные элементы Windows 10 Mobile с тёмной темой. Установка backend и воспроизведение на реальном Lumia в песочнице не выполнялись.
 
 ## Архитектура
 
