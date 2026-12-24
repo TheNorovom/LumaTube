@@ -4,6 +4,9 @@
 
 > Proof of Concept, собранный с помощью ИИ под личное использование на Microsoft Lumia 640 XL (Windows 10 Mobile 1703).
 > Проект распространяется по принципу «как есть» (as-is) под лицензией **GNU GPL v3**. Архитектура и код открыты для энтузиастов.
+>
+> Proof of Concept, built with AI for personal use on the Microsoft Lumia 640 XL (Windows 10 Mobile 1703).
+> The project is provided «as is» under the **GNU GPL v3** license. The architecture and code are open to enthusiasts.
 
 ![Build ARM APPX](https://github.com/idkwhattowritehere-production/youtube-client/actions/workflows/build.yml/badge.svg)
 
