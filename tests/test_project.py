@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MSBUILD_NS = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
 MANIFEST_NS = {"m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10"}
 UAP_NS = {"uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10"}
+MP_NS = {"mp": "http://schemas.microsoft.com/appx/2014/phone/manifest"}
 
 
 class ProjectTests(unittest.TestCase):
@@ -47,6 +48,14 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(family.attrib["Name"], "Windows.Mobile")
         self.assertEqual(family.attrib["MinVersion"], "10.0.15063.0")
         self.assertEqual(family.attrib["MaxVersionTested"], "10.0.15063.0")
+
+    def test_phone_identity_and_runtime_directives_use_expected_namespaces(self):
+        phone_identity = self.manifest.find("mp:PhoneIdentity", MP_NS)
+        self.assertIsNotNone(phone_identity)
+        identity = self.manifest.find("m:Identity", MANIFEST_NS)
+        self.assertEqual(phone_identity.attrib["PhoneProductId"], identity.attrib["Name"])
+        directives = ET.parse(ROOT / "src/YouTubeClient/Properties/Default.rd.xml").getroot()
+        self.assertEqual(directives.tag, "{http://schemas.microsoft.com/netfx/2013/01/metadata}Directions")
 
     def test_splash_screen_is_inside_visual_elements(self):
         visual_elements = self.manifest.find(".//uap:VisualElements", UAP_NS)
