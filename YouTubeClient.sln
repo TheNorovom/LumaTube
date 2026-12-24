@@ -1,0 +1,21 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 15
+VisualStudioVersion = 15.0.28307.960
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "YouTubeClient", "src\YouTubeClient\YouTubeClient.csproj", "{8F4D2C1E-6A73-4D2B-9E51-3D7A0F6C2B91}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|ARM = Debug|ARM
+		Release|ARM = Release|ARM
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{8F4D2C1E-6A73-4D2B-9E51-3D7A0F6C2B91}.Debug|ARM.ActiveCfg = Debug|ARM
+		{8F4D2C1E-6A73-4D2B-9E51-3D7A0F6C2B91}.Debug|ARM.Build.0 = Debug|ARM
+		{8F4D2C1E-6A73-4D2B-9E51-3D7A0F6C2B91}.Release|ARM.ActiveCfg = Release|ARM
+		{8F4D2C1E-6A73-4D2B-9E51-3D7A0F6C2B91}.Release|ARM.Build.0 = Release|ARM
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

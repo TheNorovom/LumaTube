@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "Microsoft.NETCore.UniversalWindowsPlatform": "6.2.14"
+  },
+  "frameworks": {
+    "uap10.0": {}
+  },
+  "rids": [
+    "win10-arm",
+    "win10-arm-aot"
+  ]
+}

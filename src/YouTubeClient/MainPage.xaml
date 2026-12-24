@@ -1,0 +1,43 @@
+<Page x:Class="YouTubeClient.MainPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#FF121212">
+  <Grid Margin="24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <TextBlock Text="YouTube Client"
+               FontSize="32"
+               FontWeight="SemiLight"
+               Foreground="White" />
+    <StackPanel Grid.Row="1" MaxWidth="640" VerticalAlignment="Center">
+      <TextBlock Text="Нативная UWP-оболочка для Windows 10 Mobile 1703 (ARMv7)."
+                 FontSize="20"
+                 Foreground="White"
+                 TextWrapping="Wrap" />
+      <TextBlock Text="YouTube Data API, плеер и пакетный сетевой транспорт пока не реализованы."
+                 Margin="0,12,0,0"
+                 FontSize="16"
+                 Foreground="#FFB0B0B0"
+                 TextWrapping="Wrap" />
+      <Button x:Name="NetworkCheckButton"
+              Content="Проверить HTTPS"
+              Click="OnNetworkCheckClick"
+              MinHeight="48"
+              MinWidth="180"
+              Margin="0,24,0,0" />
+      <TextBlock x:Name="NetworkStatusText"
+                 Text="Сеть не проверялась."
+                 Margin="0,12,0,0"
+                 FontSize="16"
+                 Foreground="#FFB0B0B0"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+    <TextBlock Grid.Row="2"
+               Text="Build 15063 · ARMv7 · тёмная тема"
+               FontSize="14"
+               Foreground="#FF808080" />
+  </Grid>
+</Page>
