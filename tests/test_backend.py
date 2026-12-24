@@ -825,7 +825,8 @@ class BackendServerTests(unittest.TestCase):
                     payload = json.loads(response.read().decode())
                 self.assertTrue(payload["authenticated"])
                 self.assertTrue(path.exists())
-                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                if os.name != "nt":
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
                 with self._get("/api/account/status?token=" + self.token) as response:
                     payload = json.loads(response.read().decode())
                 self.assertTrue(payload["authenticated"])
