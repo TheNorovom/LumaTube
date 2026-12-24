@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -34,6 +35,10 @@ class ProjectTests(unittest.TestCase):
                 matches[0].findtext("m:UseDotNetNativeToolchain", namespaces=MSBUILD_NS),
                 "true",
             )
+
+    def test_arm_aot_runtime_is_declared(self):
+        project = json.loads((ROOT / "src/YouTubeClient/project.json").read_text(encoding="utf-8"))
+        self.assertIn("win10-arm-aot", project["runtimes"])
 
     def test_manifest_targets_windows_mobile_15063(self):
         family = self.manifest.find(".//m:TargetDeviceFamily", MANIFEST_NS)
