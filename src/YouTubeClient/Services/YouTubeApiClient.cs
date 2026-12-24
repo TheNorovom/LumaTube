@@ -84,10 +84,25 @@ namespace YouTubeClient.Services
             for (uint i = 0; i < comments.Count; i++)
             {
                 var obj = comments.GetObjectAt(i);
+                string author = obj.GetNamedString("author", string.Empty);
+                string text = obj.GetNamedString("text", string.Empty);
+                string avatar = obj.GetNamedString("author_thumbnail", string.Empty);
+                string id = obj.GetNamedString("id", string.Empty);
+                if (string.IsNullOrEmpty(id))
+                {
+                    id = author + "|" + text + "|" + i;
+                }
                 info.Comments.Add(new CommentItem
                 {
-                    Author = obj.GetNamedString("author", string.Empty),
-                    Text = obj.GetNamedString("text", string.Empty)
+                    Id = id,
+                    Author = author,
+                    Text = text,
+                    AuthorThumbnail = avatar,
+                    LikeCount = (long)obj.GetNamedNumber("like_count", 0),
+                    AvatarLetter = string.IsNullOrEmpty(author) ? "?" : author.Substring(0, 1).ToUpperInvariant(),
+                    Cover = string.IsNullOrEmpty(avatar)
+                        ? null
+                        : new BitmapImage(GetThumbnailUri(avatar, true))
                 });
             }
             return info;

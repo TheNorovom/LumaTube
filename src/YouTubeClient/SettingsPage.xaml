@@ -11,6 +11,17 @@
       <ToggleSwitch x:Name="LowDataToggle"
                     Header="Режим 3G (экономия трафика)"
                     Margin="0,12,0,0" />
+      <TextBlock Text="Аккаунт YouTube"
+                 FontSize="18"
+                 Foreground="White"
+                 Margin="0,20,0,0" />
+      <Button Content="Войти в аккаунт (скоро)"
+              Click="OnAccountSignInClick"
+              Margin="0,8,0,0"
+              MinHeight="40"
+              HorizontalAlignment="Stretch"
+              Background="#FF202020"
+              Foreground="White" />
       <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
         <Button Content="Сохранить" Click="OnSaveClick" MinHeight="40" MinWidth="140" />
         <Button Content="Проверить соединение" Click="OnCheckClick" Margin="12,0,0,0" MinHeight="40" />

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Windows.UI.Xaml.Media.Imaging;
 
 namespace YouTubeClient.Models
 {
@@ -25,7 +26,12 @@ namespace YouTubeClient.Models
 
     public sealed class CommentItem
     {
+        public string Id { get; set; }
         public string Author { get; set; }
         public string Text { get; set; }
+        public string AuthorThumbnail { get; set; }
+        public long LikeCount { get; set; }
+        public string AvatarLetter { get; set; }
+        public BitmapImage Cover { get; set; }
     }
 }

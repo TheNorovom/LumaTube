@@ -4,23 +4,35 @@
       Background="#FF000000">
   <Grid>
     <Grid.RowDefinitions>
-      <RowDefinition Height="220" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <MediaElement x:Name="Player"
-                  Grid.Row="0"
-                  AreTransportControlsEnabled="True"
-                  Stretch="Uniform"
-                  MediaOpened="OnMediaOpened"
-                  MediaFailed="OnMediaFailed" />
+    <Border Grid.Row="0"
+            Background="#FF181818"
+            BorderBrush="#FF2E2E2E"
+            BorderThickness="0,0,0,1">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="220" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <MediaElement x:Name="Player"
+                      Grid.Row="0"
+                      AreTransportControlsEnabled="True"
+                      Stretch="Uniform"
+                      MediaOpened="OnMediaOpened"
+                      MediaFailed="OnMediaFailed" />
+        <Grid Grid.Row="1" Margin="8">
+          <Button Content="Назад"
+                  Click="OnBackClick"
+                  MinHeight="40"
+                  HorizontalAlignment="Left" />
+        </Grid>
+      </Grid>
+    </Border>
 
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="8">
-      <Button Content="Назад" Click="OnBackClick" MinHeight="40" />
-    </StackPanel>
-
-    <ScrollViewer x:Name="InfoScroll" Grid.Row="2">
+    <ScrollViewer x:Name="InfoScroll" Grid.Row="1">
       <StackPanel Margin="12">
         <TextBlock x:Name="TitleText"
                    Foreground="White"
@@ -32,14 +44,27 @@
                    FontSize="13"
                    Margin="0,4,0,0" />
 
-        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+        <Grid Margin="0,8,0,0">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
           <Button x:Name="LikeButton"
+                  Grid.Row="0"
+                  Grid.Column="0"
                   Content="Лайк"
                   Click="OnLikeClick"
                   Background="#FF202020"
                   Foreground="White"
                   MinHeight="36" />
           <Button x:Name="DislikeButton"
+                  Grid.Row="0"
+                  Grid.Column="1"
                   Content="Дизлайк"
                   Click="OnDislikeClick"
                   Background="#FF202020"
@@ -47,53 +72,91 @@
                   Margin="8,0,0,0"
                   MinHeight="36" />
           <Button x:Name="ShareButton"
+                  Grid.Row="0"
+                  Grid.Column="2"
                   Content="Поделиться"
                   Click="OnShareClick"
                   Background="#FF202020"
                   Foreground="White"
                   Margin="8,0,0,0"
-                  MinHeight="36" />
+                  MinHeight="36"
+                  HorizontalAlignment="Stretch" />
           <ComboBox x:Name="QualityBox"
+                    Grid.Row="1"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="3"
                     SelectedIndex="1"
                     SelectionChanged="OnQualityChanged"
-                    Margin="8,0,0,0"
-                    MinWidth="110">
+                    Margin="0,8,0,0"
+                    HorizontalAlignment="Stretch">
             <ComboBoxItem Content="240p" Tag="240" />
             <ComboBoxItem Content="360p" Tag="360" />
             <ComboBoxItem Content="480p" Tag="480" />
             <ComboBoxItem Content="720p" Tag="720" />
           </ComboBox>
-        </StackPanel>
+        </Grid>
 
-        <Button x:Name="ChannelButton"
-                Click="OnChannelClick"
-                Margin="0,8,0,0"
-                HorizontalAlignment="Left"
-                Background="#FF202020"
-                Foreground="White">
-          <StackPanel Orientation="Horizontal">
+        <Grid Margin="0,8,0,0"
+              Background="#FF111111"
+              HorizontalAlignment="Stretch">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Button x:Name="ChannelButton"
+                  Grid.Column="0"
+                  Click="OnChannelClick"
+                  Width="40"
+                  Height="40"
+                  Padding="0"
+                  Background="Transparent">
             <Image x:Name="ChannelAvatar"
-                   Width="44"
-                   Height="44"
-                   Margin="0,0,8,0"
+                   Width="40"
+                   Height="40"
                    Stretch="UniformToFill" />
+          </Button>
+          <Button Grid.Column="1"
+                  Click="OnChannelClick"
+                  Background="Transparent"
+                  Foreground="White"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left"
+                  Padding="8,0">
             <StackPanel VerticalAlignment="Center">
               <TextBlock x:Name="ChannelText"
                          Foreground="White"
-                         FontSize="14" />
+                         FontSize="14"
+                         MaxLines="1"
+                         TextTrimming="CharacterEllipsis" />
               <TextBlock x:Name="ChannelSubscribers"
                          Foreground="#FFAAAAAA"
-                         FontSize="12" />
+                         FontSize="12"
+                         MaxLines="1"
+                         TextTrimming="CharacterEllipsis" />
             </StackPanel>
-          </StackPanel>
-        </Button>
+          </Button>
+          <Button x:Name="SubscribeButton"
+                  Grid.Column="2"
+                  Content="Подписаться"
+                  Click="OnSubscribeClick"
+                  Background="#FFE62117"
+                  Foreground="White"
+                  Margin="8,0,0,0"
+                  Padding="12,4"
+                  MinHeight="36" />
+        </Grid>
 
         <Button x:Name="DescriptionButton"
                 Content="Описание"
                 Click="OnDescriptionClick"
                 Margin="0,8,0,0"
-                HorizontalAlignment="Left"
-                MinHeight="36" />
+                Height="30"
+                Padding="8,2"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                Background="#FF161616"
+                Foreground="White" />
         <TextBlock x:Name="DescriptionText"
                    Foreground="#FFAAAAAA"
                    FontSize="14"
@@ -106,8 +169,13 @@
                    TextWrapping="Wrap"
                    Margin="0,8,0,0" />
 
-        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+        <Grid Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
           <Button x:Name="RelatedTabButton"
+                  Grid.Column="0"
                   Content="ПОХОЖИЕ"
                   Click="OnRelatedTabClick"
                   Background="Transparent"
@@ -116,6 +184,7 @@
                   BorderThickness="0,0,0,3"
                   Padding="12,8" />
           <Button x:Name="CommentsTabButton"
+                  Grid.Column="1"
                   Content="КОММЕНТАРИИ (0)"
                   Click="OnCommentsTabClick"
                   Background="Transparent"
@@ -123,8 +192,9 @@
                   BorderBrush="Transparent"
                   BorderThickness="0"
                   Padding="12,8"
-                  Margin="8,0,0,0" />
-        </StackPanel>
+                  Margin="8,0,0,0"
+                  HorizontalAlignment="Left" />
+        </Grid>
 
         <ListView x:Name="RelatedList"
                   IsItemClickEnabled="True"
@@ -133,7 +203,7 @@
                   ScrollViewer.VerticalScrollBarVisibility="Disabled">
           <ListView.ItemTemplate>
             <DataTemplate>
-              <Grid Margin="0,4">
+              <Grid Margin="0,4" Background="#FF111111">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="88" />
                   <ColumnDefinition Width="*" />
@@ -172,21 +242,77 @@
           </ListView.ItemTemplate>
         </ListView>
 
-        <ItemsControl x:Name="CommentsList" Visibility="Collapsed">
+        <ItemsControl x:Name="CommentsList"
+                      Visibility="Collapsed"
+                      Loaded="OnCommentsLoaded">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <StackPanel Margin="0,0,0,12">
-                <TextBlock Text="{Binding Author}"
-                           Foreground="White"
-                           FontSize="13"
-                           FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Text}"
-                           Foreground="#FFAAAAAA"
-                           FontSize="13"
-                           TextWrapping="Wrap"
-                           Margin="0,4,0,0" />
-                <Border Height="1" Background="#FF222222" Margin="0,8,0,0" />
-              </StackPanel>
+              <Border Background="#FF111111"
+                      Margin="0,0,0,12"
+                      Padding="8">
+                <StackPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="32" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Width="32" Height="32" Background="#FF2A2A2A">
+                      <TextBlock Text="{Binding AvatarLetter}"
+                                 Foreground="White"
+                                 FontSize="16"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                      <Image Source="{Binding Cover}"
+                             Width="32"
+                             Height="32"
+                             Stretch="UniformToFill" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                      <TextBlock Text="{Binding Author}"
+                                 Foreground="White"
+                                 FontSize="13"
+                                 FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Text}"
+                                 Foreground="#FFAAAAAA"
+                                 FontSize="13"
+                                 TextWrapping="Wrap"
+                                 Margin="0,4,0,0" />
+                      <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Content="Лайк"
+                                Tag="{Binding}"
+                                Click="OnCommentLikeClick"
+                                Background="#FF202020"
+                                Foreground="White"
+                                Padding="8,2"
+                                MinHeight="28"
+                                FontSize="12" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding LikeCount}"
+                                   Foreground="#FFAAAAAA"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Margin="4,0,8,0" />
+                        <Button Grid.Column="2"
+                                Content="Дизлайк"
+                                Tag="{Binding}"
+                                Click="OnCommentDislikeClick"
+                                Background="#FF202020"
+                                Foreground="White"
+                                Padding="8,2"
+                                MinHeight="28"
+                                FontSize="12"
+                                HorizontalAlignment="Left" />
+                      </Grid>
+                    </StackPanel>
+                  </Grid>
+                  <Border Height="1" Background="#FF222222" Margin="0,8,0,0" />
+                </StackPanel>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>

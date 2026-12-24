@@ -81,8 +81,12 @@ namespace YouTubeClient
                 }
                 ChannelFollowers.Text = !string.IsNullOrEmpty(info.SubscriberCount)
                     ? info.SubscriberCount
-                    : (info.Followers > 0 ? info.Followers.ToString() + " подписчиков" : string.Empty);
-                ChannelVideoCount.Text = info.VideoCount ?? string.Empty;
+                    : (!string.IsNullOrEmpty(_channel.SubscriberCount)
+                        ? _channel.SubscriberCount
+                        : (info.Followers > 0 ? info.Followers.ToString() + " подписчиков" : string.Empty));
+                ChannelVideoCount.Text = !string.IsNullOrEmpty(info.VideoCount)
+                    ? info.VideoCount
+                    : (_channel.VideoCount ?? string.Empty);
                 ChannelDescription.Text = info.Description ?? string.Empty;
                 if (!string.IsNullOrEmpty(info.ThumbnailUrl))
                 {

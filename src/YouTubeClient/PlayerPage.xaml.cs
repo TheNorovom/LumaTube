@@ -22,6 +22,7 @@ namespace YouTubeClient
         private VideoInfo _info;
         private TimeSpan? _pendingPosition;
         private string _reaction = string.Empty;
+        private bool _subscribed;
 
         public PlayerPage()
         {
@@ -29,6 +30,7 @@ namespace YouTubeClient
             _settings = ServerSettings.Load();
             _api = new YouTubeApiClient(_settings);
             QualityBox.SelectedIndex = _settings.LowDataMode ? 0 : 1;
+            UpdateSubscribeButton();
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -41,6 +43,8 @@ namespace YouTubeClient
             TitleText.Text = _videoItem.Title;
             ChannelText.Text = _videoItem.Channel;
             ChannelSubscribers.Text = string.Empty;
+            _subscribed = false;
+            UpdateSubscribeButton();
             LoadReaction();
             LoadStream();
             await HistoryStore.AddAsync(_videoItem);
@@ -56,6 +60,34 @@ namespace YouTubeClient
         private string ReactionKey()
         {
             return "reaction_" + (_videoItem == null ? string.Empty : _videoItem.Id);
+        }
+
+        private string SubscriptionKey()
+        {
+            string channel = _info != null && !string.IsNullOrEmpty(_info.ChannelUrl)
+                ? _info.ChannelUrl
+                : (_videoItem == null ? string.Empty : _videoItem.Channel);
+            return "subscription_" + channel;
+        }
+
+        private void LoadSubscriptionState()
+        {
+            _subscribed = false;
+            object value;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(SubscriptionKey(), out value)
+                && value is bool)
+            {
+                _subscribed = (bool)value;
+            }
+            UpdateSubscribeButton();
+        }
+
+        private void UpdateSubscribeButton()
+        {
+            SubscribeButton.Content = _subscribed ? "Вы подписаны" : "Подписаться";
+            SubscribeButton.Background = new SolidColorBrush(_subscribed
+                ? ColorHelper.FromArgb(255, 85, 85, 85)
+                : ColorHelper.FromArgb(255, 230, 33, 23));
         }
 
         private void LoadReaction()
@@ -140,6 +172,7 @@ namespace YouTubeClient
                     {
                     }
                 }
+                LoadSubscriptionState();
             }
             catch
             {
@@ -209,6 +242,17 @@ namespace YouTubeClient
             Frame.Navigate(typeof(ChannelPage), channel);
         }
 
+        private void OnSubscribeClick(object sender, RoutedEventArgs e)
+        {
+            if (_info == null || string.IsNullOrEmpty(_info.ChannelUrl))
+            {
+                return;
+            }
+            _subscribed = !_subscribed;
+            ApplicationData.Current.LocalSettings.Values[SubscriptionKey()] = _subscribed;
+            UpdateSubscribeButton();
+        }
+
         private void OnRelatedClick(object sender, ItemClickEventArgs e)
         {
             var item = e.ClickedItem as VideoItem;
@@ -244,6 +288,102 @@ namespace YouTubeClient
             package.SetText(_videoItem.Url);
             Clipboard.SetContent(package);
             StatusText.Text = "Ссылка скопирована";
+        }
+
+        private static string CommentReactionKey(CommentItem comment)
+        {
+            string value = string.IsNullOrEmpty(comment.Id)
+                ? comment.Author + "|" + comment.Text
+                : comment.Id;
+            unchecked
+            {
+                int hash = 17;
+                foreach (char c in value)
+                {
+                    hash = hash * 31 + c;
+                }
+                return "comment_reaction_" + hash.ToString("x8");
+            }
+        }
+
+        private static string GetCommentReaction(CommentItem comment)
+        {
+            object value;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(
+                CommentReactionKey(comment), out value))
+            {
+                return value as string ?? string.Empty;
+            }
+            return string.Empty;
+        }
+
+        private static void UpdateCommentButton(Button button, CommentItem comment)
+        {
+            string reaction = GetCommentReaction(comment);
+            bool like = string.Equals(button.Content as string, "Лайк", StringComparison.Ordinal);
+            bool active = like ? reaction == "like" : reaction == "dislike";
+            button.Background = new SolidColorBrush(active
+                ? ColorHelper.FromArgb(255, 230, 33, 23)
+                : ColorHelper.FromArgb(255, 32, 32, 32));
+        }
+
+        private static void ApplyCommentReactions(DependencyObject root)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                var button = child as Button;
+                var comment = button == null ? null : button.Tag as CommentItem;
+                if (comment != null)
+                {
+                    UpdateCommentButton(button, comment);
+                }
+                ApplyCommentReactions(child);
+            }
+        }
+
+        private void OnCommentsLoaded(object sender, RoutedEventArgs e)
+        {
+            ApplyCommentReactions(CommentsList);
+        }
+
+        private void ChangeCommentReaction(Button button, string reaction)
+        {
+            if (button == null)
+            {
+                return;
+            }
+            var comment = button.Tag as CommentItem;
+            if (comment == null)
+            {
+                return;
+            }
+            string value = GetCommentReaction(comment) == reaction ? string.Empty : reaction;
+            ApplicationData.Current.LocalSettings.Values[CommentReactionKey(comment)] = value;
+            var panel = button.Parent as Panel;
+            if (panel != null)
+            {
+                foreach (var child in panel.Children)
+                {
+                    var other = child as Button;
+                    var otherComment = other == null ? null : other.Tag as CommentItem;
+                    if (otherComment == comment)
+                    {
+                        UpdateCommentButton(other, otherComment);
+                    }
+                }
+            }
+        }
+
+        private void OnCommentLikeClick(object sender, RoutedEventArgs e)
+        {
+            ChangeCommentReaction(sender as Button, "like");
+        }
+
+        private void OnCommentDislikeClick(object sender, RoutedEventArgs e)
+        {
+            ChangeCommentReaction(sender as Button, "dislike");
         }
 
         private void OnRelatedTabClick(object sender, RoutedEventArgs e)

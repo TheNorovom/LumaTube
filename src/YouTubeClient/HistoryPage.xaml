@@ -28,7 +28,7 @@
       </ListView.ItemContainerStyle>
       <ListView.ItemTemplate>
         <DataTemplate>
-          <Grid Margin="0,4">
+          <Grid Margin="0,4" Background="#FF111111">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="88" />
               <ColumnDefinition Width="*" />

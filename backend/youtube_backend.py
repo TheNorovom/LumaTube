@@ -26,6 +26,12 @@ def _options(**extra):
         "noplaylist": True,
         "skip_download": True,
         "socket_timeout": 30,
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["android_vr", "tv"],
+                "player_skip": ["webpage", "configs"],
+            }
+        },
     }
     options.update(extra)
     return options
@@ -39,6 +45,22 @@ def _normalize_url(url):
     return url
 
 
+def _valid_thumbnail(url):
+    normalized = _normalize_url(url)
+    return normalized if normalized.startswith(("http://", "https://")) else ""
+
+
+def _best_thumbnail(entry):
+    direct = _valid_thumbnail(entry.get("thumbnail") or entry.get("avatar") or "")
+    if direct:
+        return direct
+    for item in reversed(entry.get("thumbnails") or []):
+        candidate = _valid_thumbnail(item.get("url") or "")
+        if candidate:
+            return candidate
+    return ""
+
+
 def _entry_to_video(entry):
     video_id = entry.get("id") or ""
     url = entry.get("webpage_url") or entry.get("url") or ""
@@ -47,14 +69,7 @@ def _entry_to_video(entry):
     if video_id:
         thumbnail = "https://i.ytimg.com/vi/{0}/hqdefault.jpg".format(video_id)
     else:
-        thumbnails = entry.get("thumbnails") or []
-        thumbnail = _normalize_url(entry.get("thumbnail") or "")
-        if not thumbnail:
-            for item in thumbnails:
-                candidate = _normalize_url(item.get("url") or "")
-                if candidate:
-                    thumbnail = candidate
-                    break
+        thumbnail = _best_thumbnail(entry)
     return {
         "id": video_id,
         "title": entry.get("title") or "",
@@ -98,20 +113,19 @@ def search_channels(query, limit=100):
         channel_url = entry.get("webpage_url") or entry.get("url") or ""
         if channel_url and not channel_url.startswith("http") and channel_id:
             channel_url = "https://www.youtube.com/channel/" + channel_id
-        thumbnails = entry.get("thumbnails") or []
-        thumbnail = _normalize_url(entry.get("thumbnail") or "")
-        if not thumbnail:
-            for item in thumbnails:
-                candidate = _normalize_url(item.get("url") or "")
-                if candidate:
-                    thumbnail = candidate
-                    break
+        thumbnail = _best_thumbnail(entry)
+        followers = entry.get("channel_follower_count") or entry.get("follower_count") or 0
+        video_count = entry.get("playlist_count") or 0
         results.append({
             "id": channel_id,
             "title": entry.get("title") or "",
             "url": channel_url,
             "thumbnail": thumbnail,
             "description": entry.get("description") or "",
+            "followers": followers,
+            "subscriber_count": format_subscribers(followers) if followers else "",
+            "video_count": format_video_count(video_count) if video_count else "",
+            "playlist_count": video_count,
         })
     return results[:limit]
 
@@ -175,9 +189,13 @@ def get_video_info(url):
         info = ydl.extract_info(url, download=False)
     video = _entry_to_video(info)
     video["channel_url"] = info.get("channel_url") or info.get("uploader_url") or ""
-    video["channel_thumbnail"] = _normalize_url(
-        info.get("channel_thumbnail") or info.get("author_thumbnail") or ""
-    )
+    channel_thumbnail = info.get("channel_thumbnail") or info.get("author_thumbnail") or ""
+    if not _valid_thumbnail(channel_thumbnail):
+        channel_thumbnail = _best_thumbnail({
+            "thumbnail": channel_thumbnail,
+            "thumbnails": info.get("channel_thumbnails") or [],
+        })
+    video["channel_thumbnail"] = _valid_thumbnail(channel_thumbnail)
     video["view_count"] = info.get("view_count") or 0
     video["like_count"] = info.get("like_count") or 0
     video["upload_date"] = info.get("upload_date") or ""
@@ -187,10 +205,15 @@ def get_video_info(url):
 
 def format_subscribers(count):
     count = int(count or 0)
+
+    def compact(value):
+        text = "{0:.1f}".format(value)
+        return text[:-2] if text.endswith(".0") else text
+
     if count >= 1000000:
-        return "{0:.1f}M подписчиков".format(count / 1000000)
+        return "{0}M подписчиков".format(compact(count / 1000000))
     if count >= 1000:
-        return "{0:.1f}K подписчиков".format(count / 1000)
+        return "{0}K подписчиков".format(compact(count / 1000))
     return "{0} подписчиков".format(count)
 
 
@@ -201,32 +224,46 @@ def format_video_count(count):
 def get_channel_info(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid channel url")
+    base_url = channel_base_url(url)
     yt_dlp = _ydl()
     with yt_dlp.YoutubeDL(_options()) as ydl:
-        info = ydl.extract_info(channel_base_url(url), download=False)
-    thumbnails = info.get("thumbnails") or []
-    thumbnail = _normalize_url(info.get("thumbnail") or "")
-    if not thumbnail:
-        for item in thumbnails:
-            candidate = _normalize_url(item.get("url") or "")
-            if candidate:
-                thumbnail = candidate
-                break
+        info = ydl.extract_info(base_url, download=False)
+    thumbnail = _best_thumbnail(info)
     followers = info.get("channel_follower_count") or info.get("follower_count") or 0
+    videos_info = {}
     video_count = 0
     try:
         with yt_dlp.YoutubeDL(_options(extract_flat=True)) as videos_ydl:
             videos_info = videos_ydl.extract_info(channel_videos_url(url), download=False)
+        if not thumbnail:
+            thumbnail = _best_thumbnail(videos_info)
         video_count = videos_info.get("playlist_count") or len(
             _flatten_channel_entries(videos_info.get("entries") or [])
         ) or 0
     except Exception:
+        videos_info = {}
         video_count = 0
+    if not thumbnail:
+        try:
+            with yt_dlp.YoutubeDL(_options()) as root_ydl:
+                root_info = root_ydl.extract_info(base_url, download=False)
+            thumbnail = _best_thumbnail(root_info)
+            for key in (
+                "title", "description", "channel_follower_count", "follower_count",
+                "channel_id", "id", "webpage_url", "channel_url",
+            ):
+                if not info.get(key) and root_info.get(key):
+                    info[key] = root_info[key]
+            followers = followers or root_info.get("channel_follower_count") or root_info.get("follower_count") or 0
+        except Exception:
+            pass
+    followers = followers or videos_info.get("channel_follower_count") or videos_info.get("follower_count") or 0
+    video_count = video_count or info.get("playlist_count") or 0
     return {
-        "id": info.get("channel_id") or info.get("id") or "",
-        "title": info.get("title") or info.get("channel") or info.get("uploader") or "",
-        "url": info.get("webpage_url") or info.get("channel_url") or url,
-        "description": info.get("description") or "",
+        "id": info.get("channel_id") or info.get("id") or videos_info.get("channel_id") or videos_info.get("id") or "",
+        "title": info.get("title") or info.get("channel") or info.get("uploader") or videos_info.get("title") or "",
+        "url": info.get("webpage_url") or info.get("channel_url") or base_url,
+        "description": info.get("description") or videos_info.get("description") or "",
         "followers": followers,
         "subscriber_count": format_subscribers(followers),
         "thumbnail": thumbnail,
@@ -255,9 +292,18 @@ def get_comments(url, limit=15):
         info = ydl.extract_info(url, download=False)
     comments = []
     for comment in (info.get("comments") or [])[:limit]:
+        author = comment.get("author") or comment.get("user") or ""
+        text = comment.get("text") or ""
+        try:
+            like_count = int(comment.get("like_count") or 0)
+        except (TypeError, ValueError):
+            like_count = 0
         comments.append({
-            "author": comment.get("author") or comment.get("user") or "",
-            "text": comment.get("text") or "",
+            "id": comment.get("id") or comment.get("comment_id") or "",
+            "author": author,
+            "text": text,
+            "author_thumbnail": _valid_thumbnail(comment.get("author_thumbnail") or ""),
+            "like_count": like_count,
         })
     return comments
 
@@ -352,8 +398,9 @@ def select_separate_streams(formats, max_height):
     return {"video": video, "audio": audio}
 
 
-def resolve_stream(url, quality=None):
-    info = get_video_info(url)
+def resolve_stream(url, quality=None, info=None):
+    if info is None:
+        info = get_video_info(url)
     formats = info["formats"]
     combined = [fmt for fmt in formats if _is_combined_avc_aac(fmt)]
 

@@ -68,6 +68,11 @@ namespace YouTubeClient
             }
         }
 
+        private void OnAccountSignInClick(object sender, RoutedEventArgs e)
+        {
+            StatusText.Text = "Вход через серверные cookies будет добавлен в следующем обновлении";
+        }
+
         private void OnHistoryClick(object sender, RoutedEventArgs e)
         {
             Frame.Navigate(typeof(HistoryPage));

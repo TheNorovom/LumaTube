@@ -12,6 +12,7 @@ Environment / CLI:
 """
 
 import argparse
+import copy
 import hashlib
 import hmac
 import io
@@ -44,6 +45,7 @@ from youtube_backend import (
 )
 
 STREAM_CACHE_TTL = 600
+VIDEO_INFO_CACHE_TTL = 15 * 60
 RESULT_CACHE_TTL = 300
 CHUNK_SIZE = 64 * 1024
 MAX_PAGE_RESULTS = 100
@@ -64,6 +66,8 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
         "yt-dlp",
         "--no-playlist",
         "--no-warnings",
+        "--extractor-args",
+        "youtube:player_client=android_vr,tv;player_skip=webpage,configs",
         "-f",
         selector,
         "--merge-output-format",
@@ -121,9 +125,9 @@ def resize_thumbnail_square(data):
 class BackendServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, token, search_func=search_videos, resolve_func=resolve_stream,
+    def __init__(self, address, token, search_func=search_videos, resolve_func=None,
                  channel_search_func=search_channels, channel_videos_func=get_channel_videos,
-                 recommendations_func=get_recommendations):
+                 recommendations_func=get_recommendations, info_func=None):
         super().__init__(address, RequestHandler)
         self.token = token
         self.search_func = search_func
@@ -131,9 +135,11 @@ class BackendServer(ThreadingHTTPServer):
         self.channel_search_func = channel_search_func
         self.channel_videos_func = channel_videos_func
         self.recommendations_func = recommendations_func
+        self.info_func = info_func
         self._stream_cache = {}
         self._results_cache = {}
         self._info_cache = {}
+        self._video_info_cache = {}
         self._channel_info_cache = {}
         self._mux_locks = {}
         self._cache_lock = threading.Lock()
@@ -145,17 +151,37 @@ class BackendServer(ThreadingHTTPServer):
                 self._mux_locks[key] = threading.Lock()
             return self._mux_locks[key]
 
+    def _video_cache_key(self, url):
+        parsed = urlparse(url)
+        video_id = parse_qs(parsed.query).get("v", [""])[0]
+        if not video_id and parsed.netloc.lower().endswith("youtu.be"):
+            video_id = parsed.path.strip("/").split("/")[0]
+        return video_id or hashlib.sha1(url.encode("utf-8")).hexdigest()
+
+    def video_info(self, url):
+        key = self._video_cache_key(url)
+        now = time.time()
+        with self._cache_lock:
+            entry = self._video_info_cache.get(key)
+            if entry and entry[1] > now:
+                return copy.deepcopy(entry[0])
+        info_func = self.info_func or get_video_info
+        info = info_func(url)
+        with self._cache_lock:
+            self._video_info_cache[key] = (info, now + VIDEO_INFO_CACHE_TTL)
+        return copy.deepcopy(info)
+
     def info_cached(self, url):
         now = time.time()
         with self._cache_lock:
             entry = self._info_cache.get(url)
             if entry and entry[1] > now:
                 return entry[0]
-        info = get_video_info(url)
-        stream = select_stream_format(info["formats"])
+        info = dict(self.video_info(url))
+        formats = info.pop("formats", [])
+        stream = select_stream_format(formats)
         stream.pop("url", None)
         stream.pop("headers", None)
-        info.pop("formats", None)
         info["stream"] = stream
         info["related"] = get_related_videos(info)
         info["comments"] = get_comments(url)
@@ -181,7 +207,11 @@ class BackendServer(ThreadingHTTPServer):
             entry = self._stream_cache.get(key)
             if entry and entry[1] > now:
                 return entry[0]
-        stream = self.resolve_func(url, quality)
+        if self.resolve_func is not None:
+            stream = self.resolve_func(url, quality)
+        else:
+            info = self.video_info(url)
+            stream = resolve_stream(url, quality, info=info)
         with self._cache_lock:
             self._stream_cache[key] = (stream, now + STREAM_CACHE_TTL)
         return stream

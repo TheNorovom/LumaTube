@@ -138,9 +138,36 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertEqual(youtube_backend._normalize_url("https://example.com/a.jpg"), "https://example.com/a.jpg")
         self.assertEqual(youtube_backend._normalize_url(""), "")
 
+    def test_youtube_extractor_args_use_lightweight_clients(self):
+        options = youtube_backend._options()
+        self.assertEqual(
+            options["extractor_args"],
+            {
+                "youtube": {
+                    "player_client": ["android_vr", "tv"],
+                    "player_skip": ["webpage", "configs"],
+                }
+            },
+        )
+
+    def test_best_thumbnail_checks_thumbnails_in_reverse_order(self):
+        entry = {
+            "thumbnail": "",
+            "thumbnails": [
+                {"url": "http://example.com/first.jpg"},
+                {"url": "not-a-url"},
+                {"url": "//yt3.ggpht.com/last.jpg"},
+            ],
+        }
+        self.assertEqual(
+            youtube_backend._best_thumbnail(entry),
+            "https://yt3.ggpht.com/last.jpg",
+        )
+
     def test_format_subscribers(self):
         self.assertEqual(youtube_backend.format_subscribers(1200000), "1.2M подписчиков")
         self.assertEqual(youtube_backend.format_subscribers(1500), "1.5K подписчиков")
+        self.assertEqual(youtube_backend.format_subscribers(125000), "125K подписчиков")
         self.assertEqual(youtube_backend.format_subscribers(42), "42 подписчиков")
 
     def test_channel_base_url(self):
@@ -241,6 +268,10 @@ class YtdlpCommandTests(unittest.TestCase):
             self.assertIn("fps<=30", selector)
             self.assertIn("--merge-output-format", command)
             self.assertIn("ffmpeg:-movflags +faststart", command)
+            self.assertEqual(
+                command[command.index("--extractor-args") + 1],
+                "youtube:player_client=android_vr,tv;player_skip=webpage,configs",
+            )
             self.assertTrue(output.exists())
 
     def test_yt_dlp_mux_error_contains_stderr(self):
@@ -253,6 +284,103 @@ class YtdlpCommandTests(unittest.TestCase):
                 with self.assertRaises(youtube_backend.BackendError) as ctx:
                     backend_server.yt_dlp_mux_to_file("http://watch/1", "720", output)
             self.assertIn("bad stream stderr", str(ctx.exception))
+
+
+class VideoInfoCacheTests(unittest.TestCase):
+    def test_shared_cache_avoids_requests_across_qualities(self):
+        calls = []
+        info = {"id": "v1", "formats": sample_formats()}
+
+        def fake_info(url):
+            calls.append(url)
+            return info
+
+        backend = BackendServer(("127.0.0.1", 0), "token", info_func=fake_info)
+        try:
+            backend.resolve_cached("https://www.youtube.com/watch?v=v1", 360)
+            backend.resolve_cached("https://www.youtube.com/watch?v=v1&feature=share", 720)
+            self.assertEqual(len(calls), 1)
+            cached = backend.video_info("https://www.youtube.com/watch?v=v1")
+            cached["formats"].clear()
+            self.assertTrue(backend.video_info("https://www.youtube.com/watch?v=v1")["formats"])
+        finally:
+            backend.server_close()
+
+
+class ChannelMetadataTests(unittest.TestCase):
+    def test_channel_info_falls_back_to_root_avatar_and_formats_counters(self):
+        root_calls = []
+
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                if url.endswith("/videos"):
+                    return {
+                        "playlist_count": 340,
+                        "entries": [{"id": "v1"}, {"id": "v2"}],
+                        "thumbnails": [],
+                    }
+                root_calls.append(url)
+                if len(root_calls) == 1:
+                    return {
+                        "id": "UC1",
+                        "title": "Channel",
+                        "channel_follower_count": 125000,
+                        "thumbnails": [],
+                    }
+                return {
+                    "thumbnails": [
+                        {"url": "http://example.com/old.jpg"},
+                        {"url": "//yt3.ggpht.com/avatar.jpg"},
+                    ]
+                }
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+            info = youtube_backend.get_channel_info("https://www.youtube.com/channel/UC1/videos")
+        self.assertEqual(info["thumbnail"], "https://yt3.ggpht.com/avatar.jpg")
+        self.assertEqual(info["subscriber_count"], "125K подписчиков")
+        self.assertEqual(info["video_count"], "340 видео")
+        self.assertEqual(len(root_calls), 2)
+
+    def test_comments_include_avatar_and_like_count(self):
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                return {
+                    "comments": [{
+                        "id": "c1",
+                        "author": "Author",
+                        "text": "Text",
+                        "author_thumbnail": "//yt3.ggpht.com/comment.jpg",
+                        "like_count": "7",
+                    }]
+                }
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+            comments = youtube_backend.get_comments("https://www.youtube.com/watch?v=v1")
+        self.assertEqual(comments[0]["id"], "c1")
+        self.assertEqual(comments[0]["author_thumbnail"], "https://yt3.ggpht.com/comment.jpg")
+        self.assertEqual(comments[0]["like_count"], 7)
 
 
 class UpstreamHandler(BaseHTTPRequestHandler):
