@@ -29,7 +29,7 @@ namespace YouTubeClient
             }
         }
 
-        protected override void OnNavigatedTo(NavigationEventArgs e)
+        protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
             _videoItem = e.Parameter as VideoItem;
             if (_videoItem == null)
@@ -38,6 +38,7 @@ namespace YouTubeClient
             }
             TitleText.Text = _videoItem.Title;
             LoadStream();
+            await HistoryStore.AddAsync(_videoItem);
         }
 
         private string SelectedQuality()

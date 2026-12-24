@@ -31,6 +31,7 @@ namespace YouTubeClient
             {
                 return;
             }
+            DataContext = _channel;
             ChannelTitle.Text = _channel.Title;
             _offset = 0;
             _hasMore = true;

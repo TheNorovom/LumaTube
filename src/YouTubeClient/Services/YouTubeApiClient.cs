@@ -18,6 +18,13 @@ namespace YouTubeClient.Services
             _transport = new AppNetworkTransport(settings);
         }
 
+        public async Task<SearchPage<VideoItem>> GetRecommendationsAsync(int offset, int limit)
+        {
+            string json = await _transport.GetStringAsync(
+                "/api/recommendations?offset=" + offset + "&limit=" + limit);
+            return ParseVideos(json);
+        }
+
         public async Task<SearchPage<VideoItem>> SearchVideosAsync(string query, int offset, int limit)
         {
             string json = await _transport.GetStringAsync(
@@ -47,6 +54,7 @@ namespace YouTubeClient.Services
                     Title = obj.GetNamedString("title", string.Empty),
                     Url = obj.GetNamedString("url", string.Empty),
                     Description = obj.GetNamedString("description", string.Empty),
+                    Subtitle = obj.GetNamedString("description", string.Empty),
                     Cover = string.IsNullOrEmpty(thumbnail)
                         ? null
                         : new BitmapImage(GetThumbnailUri(thumbnail))
@@ -115,6 +123,8 @@ namespace YouTubeClient.Services
                     Channel = obj.GetNamedString("channel", string.Empty),
                     Url = obj.GetNamedString("url", string.Empty),
                     Duration = FormatDuration(obj.GetNamedNumber("duration", 0)),
+                    Subtitle = obj.GetNamedString("channel", string.Empty),
+                    ThumbnailUrl = thumbnail,
                     Cover = string.IsNullOrEmpty(thumbnail)
                         ? null
                         : new BitmapImage(GetThumbnailUri(thumbnail))

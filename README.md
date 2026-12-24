@@ -25,8 +25,9 @@ LumaTube состоит из двух частей, которые работа�
 
 - нативная тёмная XAML-оболочка UWP без WebView, target/min version `10.0.15063.0`, конфигурации `Debug|ARM` и `Release|ARM` с .NET Native;
 - экран настроек сервера: адрес, порт, токен и режим 3G, сохранение в `LocalSettings` и проверка соединения;
-- поиск видео и каналов с пагинацией и бесконечной подгрузкой при пролистывании;
+- стартовая лента рекомендаций и поиск видео и каналов с пагинацией и бесконечной подгрузкой при пролистывании;
 - страница канала со списком его видео;
+- локальная история просмотров (до 50 записей в `history.json`) с повторным запуском;
 - воспроизведение через `MediaElement` с транспортными контролами, выбором качества 240p/360p/480p/720p и понятными ошибками при `MediaFailed`;
 - обложки видео и каналов через прокси `/api/thumb`, в том числе компактный вариант для режима 3G;
 - Python backend с токеном (автогенерация и сохранение в `~/.config/lumia-youtube/token.txt`), кэшем прямых URL и кэшем склеенных MP4-файлов;
@@ -50,6 +51,7 @@ LumaTube состоит из двух частей, которые работа�
 │       ├── SettingsPage.xaml(.cs)   # сервер, порт, токен, режим 3G
 │       ├── PlayerPage.xaml(.cs)     # MediaElement, качество, ошибки
 │       ├── ChannelPage.xaml(.cs)    # видео выбранного канала
+│       ├── HistoryPage.xaml(.cs)    # локальная история просмотров
 │       ├── Package.appxmanifest
 │       ├── YouTubeClient.csproj
 │       ├── project.json
@@ -62,7 +64,8 @@ LumaTube состоит из двух частей, которые работа�
 │       │   └── AppNetworkTransport.cs
 │       ├── Services/
 │       │   ├── YouTubeApiClient.cs
-│       │   └── VisualTree.cs
+│       │   ├── VisualTree.cs
+│       │   └── HistoryStore.cs
 │       ├── Properties/
 │       └── Assets/
 ├── tests/
@@ -84,6 +87,7 @@ Backend написан на стандартной библиотеке Python �
 
 Основные эндпоинты (токен через `X-Api-Token` или `?token=`):
 
+- `GET /api/recommendations?offset=0&limit=15` — стартовая лента рекомендаций;
 - `GET /api/search?q=...&type=video|channel&offset=0&limit=15` — поиск с пагинацией;
 - `GET /api/channel?url=...&offset=0&limit=15` — видео канала с пагинацией;
 - `GET /api/info?url=...` — метаданные ролика;

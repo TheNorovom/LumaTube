@@ -2,46 +2,61 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="#FF121212">
-  <Grid Margin="24">
+  <Grid Margin="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <Grid>
-      <TextBlock Text="YouTube Client"
-                 FontSize="32"
-                 FontWeight="SemiLight"
-                 Foreground="White" />
-      <Button Content="Настройки"
-              HorizontalAlignment="Right"
-              VerticalAlignment="Top"
-              Click="OnSettingsClick"
-              MinHeight="40" />
-    </Grid>
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,0">
+
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
       <TextBox x:Name="QueryBox"
-               PlaceholderText="Поиск"
-               MinWidth="200"
+               PlaceholderText="Search"
                VerticalAlignment="Center" />
       <ComboBox x:Name="SearchTypeBox"
+                Grid.Column="1"
                 SelectedIndex="0"
+                Width="48"
                 Margin="8,0,0,0"
-                MinWidth="110"
                 VerticalAlignment="Center">
-        <ComboBoxItem Content="Видео" Tag="video" />
-        <ComboBoxItem Content="Каналы" Tag="channel" />
+        <ComboBoxItem Tag="video">
+          <SymbolIcon Symbol="Play" />
+        </ComboBoxItem>
+        <ComboBoxItem Tag="channel">
+          <SymbolIcon Symbol="Contact" />
+        </ComboBoxItem>
       </ComboBox>
       <Button x:Name="SearchButton"
-              Content="Поиск"
-              Click="OnSearchClick"
+              Grid.Column="2"
+              Width="48"
+              Height="48"
               Margin="8,0,0,0"
-              MinHeight="40" />
-    </StackPanel>
+              Padding="0"
+              Click="OnSearchClick">
+        <SymbolIcon Symbol="Find" />
+      </Button>
+    </Grid>
+
+    <Button x:Name="RecommendationsButton"
+            Grid.Row="1"
+            Content="Recommendations"
+            Click="OnRecommendationsClick"
+            Visibility="Collapsed"
+            Background="#FFB7281E"
+            Foreground="White"
+            HorizontalContentAlignment="Center"
+            MinHeight="40"
+            Margin="0,8,0,0" />
+
     <ListView x:Name="ResultsList"
               Grid.Row="2"
-              Margin="0,12,0,0"
+              Margin="0,8,0,0"
               Loaded="OnResultsLoaded"
               IsItemClickEnabled="True"
               ItemClick="OnResultClick">
@@ -52,38 +67,56 @@
       </ListView.ItemContainerStyle>
       <ListView.ItemTemplate>
         <DataTemplate>
-          <StackPanel Margin="0,4">
-            <Grid Height="160" Background="#FF000000">
+          <Grid Margin="0,4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="112" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid Width="112" Height="68" Background="#FF000000">
               <Image Source="{Binding Cover}"
                      Stretch="Uniform"
                      HorizontalAlignment="Center"
                      VerticalAlignment="Center" />
               <Border HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
-                      Margin="4"
-                      Background="#80000000">
+                      Background="#CC000000">
                 <TextBlock Text="{Binding Duration}"
                            Foreground="White"
-                           FontSize="12"
+                           FontSize="11"
                            Margin="4,2" />
               </Border>
             </Grid>
-            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="18" TextWrapping="Wrap" Margin="0,4,0,0" />
-            <TextBlock Text="{Binding Channel}" Foreground="#FFB0B0B0" FontSize="14" />
-          </StackPanel>
+            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Title}"
+                         Foreground="White"
+                         FontSize="15"
+                         MaxLines="2"
+                         TextTrimming="CharacterEllipsis"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Subtitle}"
+                         Foreground="#FFB0B0B0"
+                         FontSize="13" />
+            </StackPanel>
+          </Grid>
         </DataTemplate>
       </ListView.ItemTemplate>
     </ListView>
-    <StackPanel Grid.Row="3">
-      <TextBlock x:Name="StatusText"
-                 Text="Укажите адрес сервера-прокси в настройках."
-                 Foreground="#FFB0B0B0"
-                 FontSize="14"
-                 TextWrapping="Wrap" />
-      <TextBlock Text="Build 15063 · ARMv7 · через сервер-прокси"
-                 FontSize="12"
-                 Foreground="#FF808080"
-                 Margin="0,8,0,0" />
-    </StackPanel>
+
+    <Button Grid.Row="2"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="12"
+            Width="48"
+            Height="48"
+            Padding="0"
+            Click="OnSettingsClick">
+      <SymbolIcon Symbol="Setting" />
+    </Button>
+
+    <TextBlock x:Name="StatusText"
+               Grid.Row="3"
+               Foreground="#FFB0B0B0"
+               FontSize="13"
+               TextWrapping="Wrap" />
   </Grid>
 </Page>

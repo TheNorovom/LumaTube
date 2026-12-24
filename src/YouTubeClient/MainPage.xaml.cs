@@ -18,6 +18,7 @@ namespace YouTubeClient
         private int _offset;
         private bool _hasMore = true;
         private bool _loadingMore;
+        private bool _initialized;
 
         public MainPage()
         {
@@ -26,9 +27,14 @@ namespace YouTubeClient
             ResultsList.ItemsSource = _results;
         }
 
-        protected override void OnNavigatedTo(NavigationEventArgs e)
+        protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
             _api = new YouTubeApiClient(ServerSettings.Load());
+            if (!_initialized)
+            {
+                _initialized = true;
+                await LoadMoreAsync();
+            }
         }
 
         private string SelectedSearchType()
@@ -55,13 +61,26 @@ namespace YouTubeClient
             _offset = 0;
             _hasMore = true;
             _results.Clear();
+            RecommendationsButton.Visibility = Visibility.Visible;
             StatusText.Text = "Поиск…";
+            await LoadMoreAsync();
+        }
+
+        private async void OnRecommendationsClick(object sender, RoutedEventArgs e)
+        {
+            QueryBox.Text = string.Empty;
+            _currentQuery = string.Empty;
+            _currentType = "video";
+            _offset = 0;
+            _hasMore = true;
+            _results.Clear();
+            RecommendationsButton.Visibility = Visibility.Collapsed;
             await LoadMoreAsync();
         }
 
         private async Task LoadMoreAsync()
         {
-            if (_loadingMore || !_hasMore || _currentQuery.Length == 0)
+            if (_loadingMore || !_hasMore)
             {
                 return;
             }
@@ -69,7 +88,17 @@ namespace YouTubeClient
             try
             {
                 int added;
-                if (_currentType == "channel")
+                if (_currentQuery.Length == 0)
+                {
+                    var page = await _api.GetRecommendationsAsync(_offset, 15);
+                    foreach (var item in page.Items)
+                    {
+                        _results.Add(item);
+                    }
+                    _hasMore = page.HasMore;
+                    added = page.Items.Count;
+                }
+                else if (_currentType == "channel")
                 {
                     var page = await _api.SearchChannelsAsync(_currentQuery, _offset, 15);
                     foreach (var item in page.Items)
@@ -94,7 +123,9 @@ namespace YouTubeClient
                 {
                     _hasMore = false;
                 }
-                StatusText.Text = "Загружено: " + _results.Count;
+                StatusText.Text = _currentQuery.Length == 0
+                    ? "Рекомендации: " + _results.Count
+                    : "Загружено: " + _results.Count;
             }
             catch (Exception ex)
             {

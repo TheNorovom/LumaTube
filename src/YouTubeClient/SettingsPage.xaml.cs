@@ -68,6 +68,17 @@ namespace YouTubeClient
             }
         }
 
+        private void OnHistoryClick(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(HistoryPage));
+        }
+
+        private async void OnClearHistoryClick(object sender, RoutedEventArgs e)
+        {
+            await HistoryStore.ClearAsync();
+            StatusText.Text = "История очищена.";
+        }
+
         private void OnBackClick(object sender, RoutedEventArgs e)
         {
             Frame.GoBack();

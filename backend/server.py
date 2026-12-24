@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, urlparse
 from youtube_backend import (
     BackendError,
     get_channel_videos,
+    get_recommendations,
     get_video_info,
     headers_to_string,
     resolve_stream,
@@ -78,13 +79,15 @@ class BackendServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address, token, search_func=search_videos, resolve_func=resolve_stream,
-                 channel_search_func=search_channels, channel_videos_func=get_channel_videos):
+                 channel_search_func=search_channels, channel_videos_func=get_channel_videos,
+                 recommendations_func=get_recommendations):
         super().__init__(address, RequestHandler)
         self.token = token
         self.search_func = search_func
         self.resolve_func = resolve_func
         self.channel_search_func = channel_search_func
         self.channel_videos_func = channel_videos_func
+        self.recommendations_func = recommendations_func
         self._stream_cache = {}
         self._results_cache = {}
         self._cache_lock = threading.Lock()
@@ -153,6 +156,15 @@ class RequestHandler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/api/status":
                 self._send_json(200, {"ok": True, "service": "lumia-youtube-backend"})
+            elif parsed.path == "/api/recommendations":
+                offset, limit = self._paging(query)
+                payload = self.server.paged(
+                    ("recommendations",),
+                    lambda: self.server.recommendations_func(MAX_PAGE_RESULTS),
+                    offset,
+                    limit,
+                )
+                self._send_json(200, payload)
             elif parsed.path == "/api/search":
                 query_text = query.get("q", [""])[0]
                 search_type = query.get("type", ["video"])[0]

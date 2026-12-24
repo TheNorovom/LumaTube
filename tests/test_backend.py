@@ -187,6 +187,16 @@ class BackendServerTests(unittest.TestCase):
                 for i in range(3)
             ]
 
+        cls.recommendation_calls = []
+
+        def fake_recommendations(limit):
+            cls.recommendation_calls.append(limit)
+            return [
+                {"id": str(i), "title": "recommendation" + str(i), "channel": "C",
+                 "url": "http://watch/r" + str(i), "duration": 20}
+                for i in range(4)
+            ]
+
         cls.token = "secret-token"
         cls.direct_resolve = staticmethod(fake_resolve)
         cls.original_search = staticmethod(fake_search)
@@ -194,6 +204,7 @@ class BackendServerTests(unittest.TestCase):
             ("127.0.0.1", 0), cls.token,
             search_func=fake_search, resolve_func=fake_resolve,
             channel_search_func=fake_channel_search, channel_videos_func=fake_channel_videos,
+            recommendations_func=fake_recommendations,
         )
         cls.backend_thread = threading.Thread(target=cls.backend.serve_forever, daemon=True)
         cls.backend_thread.start()
@@ -239,6 +250,17 @@ class BackendServerTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self._get("/api/status", token="wrong")
         self.assertEqual(ctx.exception.code, 401)
+
+    def test_recommendations_pagination_and_cache(self):
+        with self._get("/api/recommendations?offset=0&limit=2&token=" + self.token) as response:
+            first = json.loads(response.read().decode())
+        with self._get("/api/recommendations?offset=2&limit=2&token=" + self.token) as response:
+            second = json.loads(response.read().decode())
+        self.assertEqual(len(first["results"]), 2)
+        self.assertTrue(first["has_more"])
+        self.assertEqual(len(second["results"]), 2)
+        self.assertFalse(second["has_more"])
+        self.assertEqual(len(self.recommendation_calls), 1)
 
     def test_search_pagination_uses_cache(self):
         calls = []

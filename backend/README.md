@@ -33,6 +33,8 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 - `GET /api/health` — проверка доступности без токена.
 - `GET /api/status` — проверка токена (`X-Api-Token`).
+- `GET /api/recommendations?offset=0&limit=15` — стартовая лента рекомендаций
+  с пагинацией и кэшем на 5 минут;
 - `GET /api/search?q=...&type=video|channel&offset=0&limit=15` — поиск видео
   или каналов с пагинацией; ответ содержит `results` и `has_more`, выдача
   кэшируется на сервере 5 минут.

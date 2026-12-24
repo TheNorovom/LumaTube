@@ -112,6 +112,10 @@ def get_channel_videos(url, limit=100):
     return [_entry_to_video(entry) for entry in entries if entry][:limit]
 
 
+def get_recommendations(limit=100):
+    return search_videos("trending videos", limit)
+
+
 def get_video_info(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid video url")
