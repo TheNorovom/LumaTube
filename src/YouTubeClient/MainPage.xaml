@@ -22,25 +22,42 @@
     </Grid>
     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,0">
       <TextBox x:Name="QueryBox"
-               PlaceholderText="Поиск видео"
-               MinWidth="280"
+               PlaceholderText="Поиск"
+               MinWidth="200"
                VerticalAlignment="Center" />
+      <ComboBox x:Name="SearchTypeBox"
+                SelectedIndex="0"
+                Margin="8,0,0,0"
+                MinWidth="110"
+                VerticalAlignment="Center">
+        <ComboBoxItem Content="Видео" Tag="video" />
+        <ComboBoxItem Content="Каналы" Tag="channel" />
+      </ComboBox>
       <Button x:Name="SearchButton"
               Content="Поиск"
               Click="OnSearchClick"
-              Margin="12,0,0,0"
+              Margin="8,0,0,0"
               MinHeight="40" />
     </StackPanel>
     <ListView x:Name="ResultsList"
               Grid.Row="2"
               Margin="0,12,0,0"
+              Loaded="OnResultsLoaded"
               IsItemClickEnabled="True"
               ItemClick="OnResultClick">
+      <ListView.ItemContainerStyle>
+        <Style TargetType="ListViewItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+      </ListView.ItemContainerStyle>
       <ListView.ItemTemplate>
         <DataTemplate>
           <StackPanel Margin="0,4">
             <Grid>
-              <Image Source="{Binding Cover}" Height="140" Stretch="UniformToFill" />
+              <Image Source="{Binding Cover}"
+                     Height="140"
+                     HorizontalAlignment="Stretch"
+                     Stretch="UniformToFill" />
               <Border HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
                       Margin="4"

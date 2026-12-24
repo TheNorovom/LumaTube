@@ -49,9 +49,15 @@
     <Compile Include="PlayerPage.xaml.cs">
       <DependentUpon>PlayerPage.xaml</DependentUpon>
     </Compile>
+    <Compile Include="ChannelPage.xaml.cs">
+      <DependentUpon>ChannelPage.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Models\ServerSettings.cs" />
     <Compile Include="Models\VideoItem.cs" />
+    <Compile Include="Models\ChannelItem.cs" />
+    <Compile Include="Models\SearchPage.cs" />
     <Compile Include="Services\YouTubeApiClient.cs" />
+    <Compile Include="Services\VisualTree.cs" />
     <Compile Include="Networking\AppNetworkTransport.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
@@ -83,6 +89,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="PlayerPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="ChannelPage.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

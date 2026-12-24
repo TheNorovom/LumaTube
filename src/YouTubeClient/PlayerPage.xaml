@@ -30,9 +30,10 @@
                  VerticalAlignment="Center"
                  Margin="0,0,8,0" />
       <ComboBox x:Name="QualityBox"
-                SelectedIndex="0"
+                SelectedIndex="1"
                 SelectionChanged="OnQualityChanged"
                 MinWidth="120">
+        <ComboBoxItem Content="240p" Tag="240" />
         <ComboBoxItem Content="360p" Tag="360" />
         <ComboBoxItem Content="480p" Tag="480" />
         <ComboBoxItem Content="720p" Tag="720" />

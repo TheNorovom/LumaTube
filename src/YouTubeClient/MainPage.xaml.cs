@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -11,11 +12,18 @@ namespace YouTubeClient
     public sealed partial class MainPage : Page
     {
         private YouTubeApiClient _api;
+        private readonly ObservableCollection<object> _results = new ObservableCollection<object>();
+        private string _currentQuery = string.Empty;
+        private string _currentType = "video";
+        private int _offset;
+        private bool _hasMore = true;
+        private bool _loadingMore;
 
         public MainPage()
         {
             this.InitializeComponent();
             _api = new YouTubeApiClient(ServerSettings.Load());
+            ResultsList.ItemsSource = _results;
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -23,12 +31,18 @@ namespace YouTubeClient
             _api = new YouTubeApiClient(ServerSettings.Load());
         }
 
-        private async void OnSearchClick(object sender, RoutedEventArgs e)
+        private string SelectedSearchType()
         {
-            await RunSearchAsync();
+            var item = SearchTypeBox.SelectedItem as ComboBoxItem;
+            return item == null ? "video" : item.Tag as string;
         }
 
-        private async Task RunSearchAsync()
+        private async void OnSearchClick(object sender, RoutedEventArgs e)
+        {
+            await StartSearchAsync();
+        }
+
+        private async Task StartSearchAsync()
         {
             var query = QueryBox.Text.Trim();
             if (query.Length == 0)
@@ -36,13 +50,51 @@ namespace YouTubeClient
                 StatusText.Text = "Введите поисковый запрос.";
                 return;
             }
-            SearchButton.IsEnabled = false;
+            _currentQuery = query;
+            _currentType = SelectedSearchType();
+            _offset = 0;
+            _hasMore = true;
+            _results.Clear();
             StatusText.Text = "Поиск…";
+            await LoadMoreAsync();
+        }
+
+        private async Task LoadMoreAsync()
+        {
+            if (_loadingMore || !_hasMore || _currentQuery.Length == 0)
+            {
+                return;
+            }
+            _loadingMore = true;
             try
             {
-                var results = await _api.SearchAsync(query);
-                ResultsList.ItemsSource = results;
-                StatusText.Text = "Найдено: " + results.Count;
+                int added;
+                if (_currentType == "channel")
+                {
+                    var page = await _api.SearchChannelsAsync(_currentQuery, _offset, 15);
+                    foreach (var item in page.Items)
+                    {
+                        _results.Add(item);
+                    }
+                    _hasMore = page.HasMore;
+                    added = page.Items.Count;
+                }
+                else
+                {
+                    var page = await _api.SearchVideosAsync(_currentQuery, _offset, 15);
+                    foreach (var item in page.Items)
+                    {
+                        _results.Add(item);
+                    }
+                    _hasMore = page.HasMore;
+                    added = page.Items.Count;
+                }
+                _offset += added;
+                if (added == 0)
+                {
+                    _hasMore = false;
+                }
+                StatusText.Text = "Загружено: " + _results.Count;
             }
             catch (Exception ex)
             {
@@ -50,12 +102,39 @@ namespace YouTubeClient
             }
             finally
             {
-                SearchButton.IsEnabled = true;
+                _loadingMore = false;
+            }
+        }
+
+        private void OnResultsLoaded(object sender, RoutedEventArgs e)
+        {
+            var scrollViewer = VisualTree.FindDescendant<ScrollViewer>(ResultsList);
+            if (scrollViewer != null)
+            {
+                scrollViewer.ViewChanged += OnResultsScrollChanged;
+            }
+        }
+
+        private async void OnResultsScrollChanged(ScrollViewer sender, ScrollViewerViewChangedEventArgs e)
+        {
+            if (sender.ExtentHeight <= sender.ViewportHeight)
+            {
+                return;
+            }
+            if (sender.VerticalOffset + sender.ViewportHeight >= sender.ExtentHeight - 200)
+            {
+                await LoadMoreAsync();
             }
         }
 
         private void OnResultClick(object sender, ItemClickEventArgs e)
         {
+            var channel = e.ClickedItem as ChannelItem;
+            if (channel != null)
+            {
+                Frame.Navigate(typeof(ChannelPage), channel);
+                return;
+            }
             var item = e.ClickedItem as VideoItem;
             if (item != null)
             {

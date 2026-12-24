@@ -76,12 +76,16 @@ class ProjectTests(unittest.TestCase):
         for name in (
             "SettingsPage.xaml.cs",
             "PlayerPage.xaml.cs",
+            "ChannelPage.xaml.cs",
             "Models\\ServerSettings.cs",
             "Models\\VideoItem.cs",
+            "Models\\ChannelItem.cs",
+            "Models\\SearchPage.cs",
             "Services\\YouTubeApiClient.cs",
+            "Services\\VisualTree.cs",
         ):
             self.assertIn(name, compile_items)
-        for name in ("SettingsPage.xaml", "PlayerPage.xaml"):
+        for name in ("SettingsPage.xaml", "PlayerPage.xaml", "ChannelPage.xaml"):
             self.assertIn(name, page_items)
 
     def test_solution_and_sources_do_not_use_webview(self):

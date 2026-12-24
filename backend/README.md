@@ -29,11 +29,16 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 - `GET /api/health` — проверка доступности без токена.
 - `GET /api/status` — проверка токена (`X-Api-Token`).
-- `GET /api/search?q=...&limit=10` — поиск видео через `ytsearch`.
+- `GET /api/search?q=...&type=video|channel&offset=0&limit=15` — поиск видео
+  или каналов с пагинацией; ответ содержит `results` и `has_more`, выдача
+  кэшируется на сервере 5 минут.
+- `GET /api/channel?url=<channel-url>&offset=0&limit=15` — видео канала
+  с такой же пагинацией.
 - `GET /api/info?url=<watch-url>` — метаданные ролика и выбранный формат потока.
-- `GET /api/thumb?url=<image-url>&token=...` — проксирование обложки с
-  правильным `Content-Type` (`image/jpeg` / `image/webp`).
-- `GET /api/stream?url=<watch-url>&quality=360|480|720&token=...` —
+- `GET /api/thumb?url=<image-url>&size=low&token=...` — проксирование обложки
+  с правильным `Content-Type` (`image/jpeg` / `image/webp`); `size=low`
+  подменяет `hqdefault.jpg` на компактный `mqdefault.jpg`.
+- `GET /api/stream?url=<watch-url>&quality=240|360|480|720&token=...` —
   проксирование MP4-потока. Комбинированный H.264+AAC формат отдаётся напрямую
   с поддержкой `Range`; если такого формата для выбранного качества нет,
   раздельные video-only/audio-only потоки склеиваются через `ffmpeg`

@@ -71,32 +71,66 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertEqual(stream["kind"], "direct")
         self.assertEqual(stream["url"], "http://low")
 
+    def test_quality_none_prefers_combined_direct(self):
+        with mock.patch.object(youtube_backend, "get_video_info", return_value={"formats": sample_formats()}):
+            stream = youtube_backend.resolve_stream("http://watch", quality=None)
+        self.assertEqual(stream["kind"], "direct")
+        self.assertEqual(stream["url"], "http://mid")
+
+    def test_quality_240_uses_separate_mux_with_light_audio(self):
+        formats = [
+            {"ext": "mp4", "vcodec": "avc1.64001f", "acodec": "mp4a.40.2", "height": 360,
+             "url": "http://low"},
+            {"ext": "mp4", "vcodec": "avc1.6000c8", "acodec": "none", "height": 240,
+             "url": "http://v240"},
+            {"ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128, "url": "http://audio_low"},
+            {"ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 256, "url": "http://audio_high"},
+        ]
+        with mock.patch.object(youtube_backend, "get_video_info", return_value={"formats": formats}):
+            stream = youtube_backend.resolve_stream("http://watch", quality=240)
+        self.assertEqual(stream["kind"], "mux")
+        self.assertEqual(stream["video_url"], "http://v240")
+        self.assertEqual(stream["audio_url"], "http://audio_low")
+
+    def test_quality_240_falls_back_to_lowest_combined(self):
+        formats = [fmt for fmt in sample_formats() if fmt["url"] in ("http://low", "http://audio")]
+        with mock.patch.object(youtube_backend, "get_video_info", return_value={"formats": formats}):
+            stream = youtube_backend.resolve_stream("http://watch", quality=240)
+        self.assertEqual(stream["kind"], "direct")
+        self.assertEqual(stream["url"], "http://low")
+
     def test_headers_to_string(self):
         self.assertEqual(
             youtube_backend.headers_to_string({"User-Agent": "Agent", "X-Test": "yes"}),
             "User-Agent: Agent\r\nX-Test: yes\r\n",
         )
 
-    def test_entry_mapping_includes_description_and_thumbnail(self):
+    def test_entry_mapping_builds_jpeg_thumbnail(self):
         video = youtube_backend._entry_to_video({
             "id": "abc", "title": "T", "uploader": "C", "url": "abc",
-            "description": "Desc", "thumbnail": "http://thumb",
+            "description": "Desc", "thumbnail": "http://webp-thumb",
         })
         self.assertEqual(video["url"], "https://www.youtube.com/watch?v=abc")
+        self.assertEqual(video["thumbnail"], "https://i.ytimg.com/vi/abc/hqdefault.jpg")
         self.assertEqual(video["description"], "Desc")
-        self.assertEqual(video["thumbnail"], "http://thumb")
+
+    def test_entry_mapping_falls_back_to_entry_thumbnail_without_id(self):
+        video = youtube_backend._entry_to_video({"title": "T", "thumbnail": "http://fallback"})
+        self.assertEqual(video["thumbnail"], "http://fallback")
 
 
 class UpstreamHandler(BaseHTTPRequestHandler):
     DATA = bytes(range(256)) * 4
     last_headers = {}
+    last_path = ""
 
     def log_message(self, fmt, *args):
         pass
 
     def do_GET(self):
         UpstreamHandler.last_headers = dict(self.headers.items())
-        if self.path == "/thumb":
+        UpstreamHandler.last_path = self.path
+        if self.path == "/thumb" or "default.jpg" in self.path:
             body = b"JPEGDATA"
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
@@ -148,10 +182,25 @@ class BackendServerTests(unittest.TestCase):
             return {"kind": "direct", "url": cls.upstream_base + "/video",
                     "headers": {"User-Agent": "TestAgent", "X-YT": "yes"}, "ext": "mp4", "height": 360}
 
+        def fake_channel_search(query, limit):
+            return [{"id": "chan1", "title": query + " channel", "url": "http://channel/1",
+                     "thumbnail": cls.upstream_base + "/thumb", "description": "D"}]
+
+        def fake_channel_videos(url, limit):
+            return [
+                {"id": str(i), "title": "video" + str(i), "channel": "C",
+                 "url": "http://watch/" + str(i), "duration": 10}
+                for i in range(3)
+            ]
+
         cls.token = "secret-token"
         cls.direct_resolve = staticmethod(fake_resolve)
-        cls.backend = BackendServer(("127.0.0.1", 0), cls.token,
-                                    search_func=fake_search, resolve_func=fake_resolve)
+        cls.original_search = staticmethod(fake_search)
+        cls.backend = BackendServer(
+            ("127.0.0.1", 0), cls.token,
+            search_func=fake_search, resolve_func=fake_resolve,
+            channel_search_func=fake_channel_search, channel_videos_func=fake_channel_videos,
+        )
         cls.backend_thread = threading.Thread(target=cls.backend.serve_forever, daemon=True)
         cls.backend_thread.start()
         cls.base = "http://127.0.0.1:{0}".format(cls.backend.server_address[1])
@@ -197,12 +246,64 @@ class BackendServerTests(unittest.TestCase):
             self._get("/api/status", token="wrong")
         self.assertEqual(ctx.exception.code, 401)
 
+    def test_search_pagination_uses_cache(self):
+        calls = []
+
+        def fake(query, limit):
+            calls.append(query)
+            return [
+                {"id": str(i), "title": "item" + str(i), "channel": "C",
+                 "url": "http://watch/" + str(i), "duration": 1}
+                for i in range(5)
+            ]
+
+        self.backend.search_func = fake
+        try:
+            with self._get("/api/search?q=paged&offset=0&limit=2&token=" + self.token) as response:
+                first = json.loads(response.read().decode())
+            with self._get("/api/search?q=paged&offset=2&limit=2&token=" + self.token) as response:
+                second = json.loads(response.read().decode())
+            with self._get("/api/search?q=paged&offset=4&limit=2&token=" + self.token) as response:
+                third = json.loads(response.read().decode())
+            self.assertEqual([item["title"] for item in first["results"]], ["item0", "item1"])
+            self.assertTrue(first["has_more"])
+            self.assertEqual([item["title"] for item in second["results"]], ["item2", "item3"])
+            self.assertTrue(second["has_more"])
+            self.assertEqual([item["title"] for item in third["results"]], ["item4"])
+            self.assertFalse(third["has_more"])
+            self.assertEqual(len(calls), 1)
+        finally:
+            self.backend.search_func = self.original_search
+
+    def test_channel_search(self):
+        with self._get("/api/search?q=chan&type=channel&token=" + self.token) as response:
+            payload = json.loads(response.read().decode())
+            self.assertEqual(payload["results"][0]["id"], "chan1")
+            self.assertEqual(payload["results"][0]["url"], "http://channel/1")
+
+    def test_channel_videos_pagination(self):
+        with self._get("/api/channel?url=http://channel/1&offset=0&limit=2&token=" + self.token) as response:
+            first = json.loads(response.read().decode())
+        with self._get("/api/channel?url=http://channel/1&offset=2&limit=2&token=" + self.token) as response:
+            second = json.loads(response.read().decode())
+        self.assertEqual(len(first["results"]), 2)
+        self.assertTrue(first["has_more"])
+        self.assertEqual(len(second["results"]), 1)
+        self.assertFalse(second["has_more"])
+
     def test_thumbnail_proxy(self):
         path = "/api/thumb?url=" + self.upstream_base + "/thumb&token=" + self.token
         with self._get(path) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers.get("Content-Type"), "image/jpeg")
             self.assertEqual(response.read(), b"JPEGDATA")
+
+    def test_thumbnail_low_size_uses_mqdefault(self):
+        path = ("/api/thumb?url=" + self.upstream_base + "/vi/abc/hqdefault.jpg"
+                "&size=low&token=" + self.token)
+        with self._get(path) as response:
+            self.assertEqual(response.status, 200)
+        self.assertIn("mqdefault.jpg", UpstreamHandler.last_path)
 
     def test_stream_forwards_yt_dlp_headers_and_range(self):
         path = "/api/stream?url=http://watch/1&quality=360&token=" + self.token

@@ -9,13 +9,20 @@ namespace YouTubeClient
 {
     public sealed partial class PlayerPage : Page
     {
-        private readonly YouTubeApiClient _api = new YouTubeApiClient(ServerSettings.Load());
+        private readonly ServerSettings _settings;
+        private readonly YouTubeApiClient _api;
         private VideoItem _videoItem;
         private TimeSpan? _pendingPosition;
 
         public PlayerPage()
         {
             this.InitializeComponent();
+            _settings = ServerSettings.Load();
+            _api = new YouTubeApiClient(_settings);
+            if (_settings.LowDataMode)
+            {
+                QualityBox.SelectedIndex = 0;
+            }
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)

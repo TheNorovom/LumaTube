@@ -25,15 +25,19 @@ from urllib.parse import parse_qs, urlparse
 
 from youtube_backend import (
     BackendError,
+    get_channel_videos,
     get_video_info,
     headers_to_string,
     resolve_stream,
+    search_channels,
     search_videos,
     select_stream_format,
 )
 
 STREAM_CACHE_TTL = 600
+RESULT_CACHE_TTL = 300
 CHUNK_SIZE = 64 * 1024
+MAX_PAGE_RESULTS = 100
 
 
 def mux_mp4(video_url, video_headers, audio_url, audio_headers):
@@ -64,12 +68,16 @@ def mux_mp4(video_url, video_headers, audio_url, audio_headers):
 class BackendServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, token, search_func=search_videos, resolve_func=resolve_stream):
+    def __init__(self, address, token, search_func=search_videos, resolve_func=resolve_stream,
+                 channel_search_func=search_channels, channel_videos_func=get_channel_videos):
         super().__init__(address, RequestHandler)
         self.token = token
         self.search_func = search_func
         self.resolve_func = resolve_func
+        self.channel_search_func = channel_search_func
+        self.channel_videos_func = channel_videos_func
         self._stream_cache = {}
+        self._results_cache = {}
         self._cache_lock = threading.Lock()
 
     def resolve_cached(self, url, quality):
@@ -84,9 +92,23 @@ class BackendServer(ThreadingHTTPServer):
             self._stream_cache[key] = (stream, now + STREAM_CACHE_TTL)
         return stream
 
+    def paged(self, key, fetch_func, offset, limit):
+        now = time.time()
+        with self._cache_lock:
+            entry = self._results_cache.get(key)
+            if entry and entry[1] > now:
+                results = entry[0]
+            else:
+                results = fetch_func()
+                self._results_cache[key] = (results, now + RESULT_CACHE_TTL)
+        return {
+            "results": results[offset:offset + limit],
+            "has_more": len(results) > offset + limit,
+        }
+
 
 class RequestHandler(BaseHTTPRequestHandler):
-    server_version = "LumiaYouTubeBackend/2.0"
+    server_version = "LumiaYouTubeBackend/3.0"
 
     def log_message(self, fmt, *args):
         pass
@@ -103,6 +125,13 @@ class RequestHandler(BaseHTTPRequestHandler):
         token = self.headers.get("X-Api-Token") or query.get("token", [""])[0]
         return hmac.compare_digest(token, self.server.token)
 
+    def _paging(self, query):
+        offset = int(query.get("offset", ["0"])[0])
+        limit = int(query.get("limit", ["15"])[0])
+        if offset < 0 or limit < 1 or limit > 50:
+            raise ValueError("invalid offset/limit")
+        return offset, limit
+
     def do_GET(self):
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query)
@@ -117,9 +146,33 @@ class RequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "service": "lumia-youtube-backend"})
             elif parsed.path == "/api/search":
                 query_text = query.get("q", [""])[0]
-                limit = int(query.get("limit", ["5"])[0])
-                results = self.server.search_func(query_text, limit)
-                self._send_json(200, {"results": results})
+                search_type = query.get("type", ["video"])[0]
+                offset, limit = self._paging(query)
+                if search_type == "channel":
+                    payload = self.server.paged(
+                        ("channel_search", query_text),
+                        lambda: self.server.channel_search_func(query_text, MAX_PAGE_RESULTS),
+                        offset,
+                        limit,
+                    )
+                else:
+                    payload = self.server.paged(
+                        ("video_search", query_text),
+                        lambda: self.server.search_func(query_text, MAX_PAGE_RESULTS),
+                        offset,
+                        limit,
+                    )
+                self._send_json(200, payload)
+            elif parsed.path == "/api/channel":
+                url = query.get("url", [""])[0]
+                offset, limit = self._paging(query)
+                payload = self.server.paged(
+                    ("channel_videos", url),
+                    lambda: self.server.channel_videos_func(url, MAX_PAGE_RESULTS),
+                    offset,
+                    limit,
+                )
+                self._send_json(200, payload)
             elif parsed.path == "/api/info":
                 url = query.get("url", [""])[0]
                 info = get_video_info(url)
@@ -130,7 +183,10 @@ class RequestHandler(BaseHTTPRequestHandler):
                 info["stream"] = stream
                 self._send_json(200, info)
             elif parsed.path == "/api/thumb":
-                self._proxy_thumbnail(query.get("url", [""])[0])
+                self._proxy_thumbnail(
+                    query.get("url", [""])[0],
+                    query.get("size", [""])[0],
+                )
             elif parsed.path == "/api/stream":
                 self._proxy_stream(query.get("url", [""])[0], query.get("quality", [None])[0])
             else:
@@ -144,10 +200,12 @@ class RequestHandler(BaseHTTPRequestHandler):
         request = urlrequest.Request(url, headers=headers)
         return urlrequest.urlopen(request, timeout=60)
 
-    def _proxy_thumbnail(self, url):
+    def _proxy_thumbnail(self, url, size):
         if not url.startswith(("http://", "https://")):
             self._send_json(400, {"error": "invalid thumbnail url"})
             return
+        if size == "low":
+            url = url.replace("hqdefault.jpg", "mqdefault.jpg")
         try:
             upstream = self._open_upstream(url, {"User-Agent": "Mozilla/5.0"})
         except (HTTPError, URLError) as exc:

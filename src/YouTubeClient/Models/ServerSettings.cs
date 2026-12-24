@@ -7,17 +7,20 @@ namespace YouTubeClient.Models
         private const string HostKey = "ServerHost";
         private const string PortKey = "ServerPort";
         private const string TokenKey = "ServerToken";
+        private const string LowDataKey = "LowDataMode";
 
         public ServerSettings()
         {
             Host = "192.168.0.107";
             Port = 8080;
             Token = string.Empty;
+            LowDataMode = false;
         }
 
         public string Host { get; set; }
         public int Port { get; set; }
         public string Token { get; set; }
+        public bool LowDataMode { get; set; }
 
         public string BaseAddress
         {
@@ -44,6 +47,10 @@ namespace YouTubeClient.Models
             {
                 settings.Token = (string)values[TokenKey];
             }
+            if (values.ContainsKey(LowDataKey))
+            {
+                settings.LowDataMode = (bool)values[LowDataKey];
+            }
             return settings;
         }
 
@@ -53,6 +60,7 @@ namespace YouTubeClient.Models
             values[HostKey] = Host ?? string.Empty;
             values[PortKey] = Port.ToString();
             values[TokenKey] = Token ?? string.Empty;
+            values[LowDataKey] = LowDataMode;
         }
     }
 }

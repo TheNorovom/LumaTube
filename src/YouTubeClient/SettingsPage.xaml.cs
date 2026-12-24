@@ -15,6 +15,7 @@ namespace YouTubeClient
             HostBox.Text = settings.Host;
             PortBox.Text = settings.Port.ToString();
             TokenBox.Password = settings.Token;
+            LowDataToggle.IsOn = settings.LowDataMode;
         }
 
         private ServerSettings ReadSettings()
@@ -33,7 +34,8 @@ namespace YouTubeClient
             {
                 Host = host,
                 Port = port,
-                Token = TokenBox.Password
+                Token = TokenBox.Password,
+                LowDataMode = LowDataToggle.IsOn
             };
         }
 

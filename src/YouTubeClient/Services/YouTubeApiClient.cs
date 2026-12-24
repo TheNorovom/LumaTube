@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Windows.Data.Json;
 using Windows.UI.Xaml.Media.Imaging;
@@ -19,30 +18,49 @@ namespace YouTubeClient.Services
             _transport = new AppNetworkTransport(settings);
         }
 
-        public async Task<List<VideoItem>> SearchAsync(string query)
+        public async Task<SearchPage<VideoItem>> SearchVideosAsync(string query, int offset, int limit)
         {
             string json = await _transport.GetStringAsync(
-                "/api/search?q=" + Uri.EscapeDataString(query) + "&limit=10");
-            var results = new List<VideoItem>();
+                "/api/search?q=" + Uri.EscapeDataString(query)
+                + "&type=video&offset=" + offset + "&limit=" + limit);
+            return ParseVideos(json);
+        }
+
+        public async Task<SearchPage<ChannelItem>> SearchChannelsAsync(string query, int offset, int limit)
+        {
+            string json = await _transport.GetStringAsync(
+                "/api/search?q=" + Uri.EscapeDataString(query)
+                + "&type=channel&offset=" + offset + "&limit=" + limit);
             var root = JsonObject.Parse(json);
+            var page = new SearchPage<ChannelItem>
+            {
+                HasMore = root.GetNamedBoolean("has_more", false)
+            };
             var array = root.GetNamedArray("results");
             for (uint i = 0; i < array.Count; i++)
             {
                 var obj = array.GetObjectAt(i);
                 string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
-                results.Add(new VideoItem
+                page.Items.Add(new ChannelItem
                 {
                     Id = obj.GetNamedString("id", string.Empty),
                     Title = obj.GetNamedString("title", string.Empty),
-                    Channel = obj.GetNamedString("channel", string.Empty),
                     Url = obj.GetNamedString("url", string.Empty),
-                    Duration = FormatDuration(obj.GetNamedNumber("duration", 0)),
+                    Description = obj.GetNamedString("description", string.Empty),
                     Cover = string.IsNullOrEmpty(thumbnail)
                         ? null
                         : new BitmapImage(GetThumbnailUri(thumbnail))
                 });
             }
-            return results;
+            return page;
+        }
+
+        public async Task<SearchPage<VideoItem>> GetChannelVideosAsync(string channelUrl, int offset, int limit)
+        {
+            string json = await _transport.GetStringAsync(
+                "/api/channel?url=" + Uri.EscapeDataString(channelUrl)
+                + "&offset=" + offset + "&limit=" + limit);
+            return ParseVideos(json);
         }
 
         public async Task<string> CheckStatusAsync()
@@ -56,9 +74,14 @@ namespace YouTubeClient.Services
             {
                 return null;
             }
-            return new Uri(_settings.BaseAddress + "/api/thumb?url="
+            string uri = _settings.BaseAddress + "/api/thumb?url="
                 + Uri.EscapeDataString(thumbnailUrl)
-                + "&token=" + Uri.EscapeDataString(_settings.Token ?? string.Empty));
+                + "&token=" + Uri.EscapeDataString(_settings.Token ?? string.Empty);
+            if (_settings.LowDataMode)
+            {
+                uri += "&size=low";
+            }
+            return new Uri(uri);
         }
 
         public Uri GetPlaybackUri(string videoPageUrl, string quality)
@@ -71,6 +94,33 @@ namespace YouTubeClient.Services
                 uri += "&quality=" + Uri.EscapeDataString(quality);
             }
             return new Uri(uri);
+        }
+
+        private SearchPage<VideoItem> ParseVideos(string json)
+        {
+            var root = JsonObject.Parse(json);
+            var page = new SearchPage<VideoItem>
+            {
+                HasMore = root.GetNamedBoolean("has_more", false)
+            };
+            var array = root.GetNamedArray("results");
+            for (uint i = 0; i < array.Count; i++)
+            {
+                var obj = array.GetObjectAt(i);
+                string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
+                page.Items.Add(new VideoItem
+                {
+                    Id = obj.GetNamedString("id", string.Empty),
+                    Title = obj.GetNamedString("title", string.Empty),
+                    Channel = obj.GetNamedString("channel", string.Empty),
+                    Url = obj.GetNamedString("url", string.Empty),
+                    Duration = FormatDuration(obj.GetNamedNumber("duration", 0)),
+                    Cover = string.IsNullOrEmpty(thumbnail)
+                        ? null
+                        : new BitmapImage(GetThumbnailUri(thumbnail))
+                });
+            }
+            return page;
         }
 
         private static string FormatDuration(double seconds)
