@@ -5,39 +5,57 @@
   <Grid Margin="24">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <TextBlock Text="YouTube Client"
-               FontSize="32"
-               FontWeight="SemiLight"
-               Foreground="White" />
-    <StackPanel Grid.Row="1" MaxWidth="640" VerticalAlignment="Center">
-      <TextBlock Text="Нативная UWP-оболочка для Windows 10 Mobile 1703 (ARMv7)."
-                 FontSize="20"
-                 Foreground="White"
-                 TextWrapping="Wrap" />
-      <TextBlock Text="YouTube Data API, плеер и пакетный сетевой транспорт пока не реализованы."
-                 Margin="0,12,0,0"
-                 FontSize="16"
-                 Foreground="#FFB0B0B0"
-                 TextWrapping="Wrap" />
-      <Button x:Name="NetworkCheckButton"
-              Content="Проверить HTTPS"
-              Click="OnNetworkCheckClick"
-              MinHeight="48"
-              MinWidth="180"
-              Margin="0,24,0,0" />
-      <TextBlock x:Name="NetworkStatusText"
-                 Text="Сеть не проверялась."
-                 Margin="0,12,0,0"
-                 FontSize="16"
-                 Foreground="#FFB0B0B0"
-                 TextWrapping="Wrap" />
+    <Grid>
+      <TextBlock Text="YouTube Client"
+                 FontSize="32"
+                 FontWeight="SemiLight"
+                 Foreground="White" />
+      <Button Content="Настройки"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Top"
+              Click="OnSettingsClick"
+              MinHeight="40" />
+    </Grid>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,0">
+      <TextBox x:Name="QueryBox"
+               PlaceholderText="Поиск видео"
+               MinWidth="280"
+               VerticalAlignment="Center" />
+      <Button x:Name="SearchButton"
+              Content="Поиск"
+              Click="OnSearchClick"
+              Margin="12,0,0,0"
+              MinHeight="40" />
     </StackPanel>
-    <TextBlock Grid.Row="2"
-               Text="Build 15063 · ARMv7 · тёмная тема"
-               FontSize="14"
-               Foreground="#FF808080" />
+    <ListView x:Name="ResultsList"
+              Grid.Row="2"
+              Margin="0,12,0,0"
+              IsItemClickEnabled="True"
+              ItemClick="OnResultClick">
+      <ListView.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Margin="0,4">
+            <TextBlock Text="{Binding Title}" Foreground="White" FontSize="18" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Channel}" Foreground="#FFB0B0B0" FontSize="14" />
+            <TextBlock Text="{Binding Duration}" Foreground="#FF808080" FontSize="12" />
+          </StackPanel>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+    <StackPanel Grid.Row="3">
+      <TextBlock x:Name="StatusText"
+                 Text="Укажите адрес сервера-прокси в настройках."
+                 Foreground="#FFB0B0B0"
+                 FontSize="14"
+                 TextWrapping="Wrap" />
+      <TextBlock Text="Build 15063 · ARMv7 · через сервер-прокси"
+                 FontSize="12"
+                 Foreground="#FF808080"
+                 Margin="0,8,0,0" />
+    </StackPanel>
   </Grid>
 </Page>

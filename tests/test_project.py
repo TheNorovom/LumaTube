@@ -66,6 +66,24 @@ class ProjectTests(unittest.TestCase):
         capabilities = [item.attrib.get("Name") for item in self.manifest.findall(".//m:Capability", MANIFEST_NS)]
         self.assertIn("internetClient", capabilities)
 
+    def test_proxy_client_pages_are_registered_in_project(self):
+        compile_items = {
+            item.attrib.get("Include") for item in self.project.findall(".//m:Compile", MSBUILD_NS)
+        }
+        page_items = {
+            item.attrib.get("Include") for item in self.project.findall(".//m:Page", MSBUILD_NS)
+        }
+        for name in (
+            "SettingsPage.xaml.cs",
+            "PlayerPage.xaml.cs",
+            "Models\\ServerSettings.cs",
+            "Models\\VideoItem.cs",
+            "Services\\YouTubeApiClient.cs",
+        ):
+            self.assertIn(name, compile_items)
+        for name in ("SettingsPage.xaml", "PlayerPage.xaml"):
+            self.assertIn(name, page_items)
+
     def test_solution_and_sources_do_not_use_webview(self):
         solution = (ROOT / "YouTubeClient.sln").read_text(encoding="utf-8")
         self.assertIn("Debug|ARM = Debug|ARM", solution)

@@ -1,44 +1,71 @@
 using System;
+using System.Threading.Tasks;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
-using YouTubeClient.Networking;
+using YouTubeClient.Models;
+using YouTubeClient.Services;
 
 namespace YouTubeClient
 {
     public sealed partial class MainPage : Page
     {
-        private readonly AppNetworkTransport _transport = new AppNetworkTransport();
+        private YouTubeApiClient _api;
 
         public MainPage()
         {
             this.InitializeComponent();
+            _api = new YouTubeApiClient(ServerSettings.Load());
         }
 
-        private async void OnNetworkCheckClick(object sender, RoutedEventArgs e)
+        protected override void OnNavigatedTo(NavigationEventArgs e)
         {
-            NetworkCheckButton.IsEnabled = false;
-            NetworkStatusText.Text = "Проверка HTTPS…";
+            _api = new YouTubeApiClient(ServerSettings.Load());
+        }
 
+        private async void OnSearchClick(object sender, RoutedEventArgs e)
+        {
+            await RunSearchAsync();
+        }
+
+        private async Task RunSearchAsync()
+        {
+            var query = QueryBox.Text.Trim();
+            if (query.Length == 0)
+            {
+                StatusText.Text = "Введите поисковый запрос.";
+                return;
+            }
+            SearchButton.IsEnabled = false;
+            StatusText.Text = "Поиск…";
             try
             {
-                int length = await _transport.GetStringLengthAsync(new Uri("https://www.youtube.com/robots.txt"));
-                NetworkStatusText.Text = "HTTPS OK: получено " + length + " символов.";
+                var results = await _api.SearchAsync(query);
+                ResultsList.ItemsSource = results;
+                StatusText.Text = "Найдено: " + results.Count;
             }
             catch (Exception ex)
             {
-                NetworkStatusText.Text = "Ошибка сети: " + ex.Message;
+                StatusText.Text = "Ошибка сети: " + ex.Message;
             }
             finally
             {
-                NetworkCheckButton.IsEnabled = true;
+                SearchButton.IsEnabled = true;
             }
         }
 
-        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        private void OnResultClick(object sender, ItemClickEventArgs e)
         {
-            _transport.Dispose();
-            base.OnNavigatedFrom(e);
+            var item = e.ClickedItem as VideoItem;
+            if (item != null)
+            {
+                Frame.Navigate(typeof(PlayerPage), item);
+            }
+        }
+
+        private void OnSettingsClick(object sender, RoutedEventArgs e)
+        {
+            Frame.Navigate(typeof(SettingsPage));
         }
     }
 }
