@@ -39,10 +39,10 @@ namespace YouTubeClient
             _offset = 0;
             _hasMore = true;
             _videos.Clear();
-            await Task.WhenAll(LoadMoreAsync(), LoadChannelInfoAsync());
+            await Task.WhenAll(LoadNextPageAsync(), LoadChannelInfoAsync());
         }
 
-        private async Task LoadMoreAsync()
+        private async Task LoadNextPageAsync()
         {
             if (_loadingMore || !_hasMore || _channel == null)
             {
@@ -111,13 +111,14 @@ namespace YouTubeClient
         private async void OnVideosScrollChanged(object sender, ScrollViewerViewChangedEventArgs e)
         {
             var scrollViewer = sender as ScrollViewer;
-            if (scrollViewer == null || scrollViewer.ExtentHeight <= scrollViewer.ViewportHeight)
+            if (scrollViewer == null || scrollViewer.ExtentHeight <= scrollViewer.ViewportHeight
+                || !_hasMore || _loadingMore)
             {
                 return;
             }
-            if (scrollViewer.VerticalOffset + scrollViewer.ViewportHeight >= scrollViewer.ExtentHeight - 200)
+            if (scrollViewer.VerticalOffset >= scrollViewer.ScrollableHeight - 200)
             {
-                await LoadMoreAsync();
+                await LoadNextPageAsync();
             }
         }
 

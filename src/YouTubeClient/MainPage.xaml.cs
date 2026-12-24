@@ -37,7 +37,7 @@ namespace YouTubeClient
             {
                 if (!string.IsNullOrWhiteSpace(settings.Host) && !string.IsNullOrWhiteSpace(settings.Token))
                 {
-                    await LoadMoreAsync();
+                    await LoadNextPageAsync();
                 }
                 else
                 {
@@ -89,7 +89,7 @@ namespace YouTubeClient
             _results.Clear();
             RecommendationsButton.Visibility = Visibility.Visible;
             StatusText.Text = "Поиск…";
-            await LoadMoreAsync();
+            await LoadNextPageAsync();
         }
 
         private async void OnRecommendationsClick(object sender, RoutedEventArgs e)
@@ -102,10 +102,10 @@ namespace YouTubeClient
             _hasMore = true;
             _results.Clear();
             RecommendationsButton.Visibility = Visibility.Collapsed;
-            await LoadMoreAsync();
+            await LoadNextPageAsync();
         }
 
-        private async Task LoadMoreAsync()
+        private async Task LoadNextPageAsync()
         {
             if (_loadingMore || !_hasMore)
             {
@@ -195,13 +195,14 @@ namespace YouTubeClient
         private async void OnResultsScrollChanged(object sender, ScrollViewerViewChangedEventArgs e)
         {
             var scrollViewer = sender as ScrollViewer;
-            if (scrollViewer == null || scrollViewer.ExtentHeight <= scrollViewer.ViewportHeight)
+            if (scrollViewer == null || scrollViewer.ExtentHeight <= scrollViewer.ViewportHeight
+                || !_hasMore || _loadingMore)
             {
                 return;
             }
-            if (scrollViewer.VerticalOffset + scrollViewer.ViewportHeight >= scrollViewer.ExtentHeight - 200)
+            if (scrollViewer.VerticalOffset >= scrollViewer.ScrollableHeight - 200)
             {
-                await LoadMoreAsync();
+                await LoadNextPageAsync();
             }
         }
 

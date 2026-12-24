@@ -49,6 +49,7 @@ VIDEO_INFO_CACHE_TTL = 15 * 60
 RESULT_CACHE_TTL = 300
 CHUNK_SIZE = 64 * 1024
 MAX_PAGE_RESULTS = 100
+SEARCH_PAGE_RESULTS = 60
 TOKEN_PATH = Path.home() / ".config" / "lumia-youtube" / "token.txt"
 CACHE_DIR = Path("/tmp/lumia-yt-cache")
 CACHE_MAX_AGE = 30 * 60
@@ -59,7 +60,6 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
     height = str(int(quality)) if quality else "720"
     selector = (
         "bestvideo[vcodec^=avc1][height<={0}][fps<=30]+bestaudio[acodec^=mp4a]"
-        "/bestvideo[vcodec^=avc1][height<={0}]+bestaudio[acodec^=mp4a]"
         "/best[ext=mp4][height<={0}]"
     ).format(height)
     command = [
@@ -67,7 +67,7 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
         "--no-playlist",
         "--no-warnings",
         "--extractor-args",
-        "youtube:player_client=android_vr,tv;player_skip=webpage,configs",
+        "youtube:player_client=android_vr,web",
         "-f",
         selector,
         "--merge-output-format",
@@ -272,7 +272,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                 offset, limit = self._paging(query)
                 payload = self.server.paged(
                     ("recommendations",),
-                    lambda: self.server.recommendations_func(MAX_PAGE_RESULTS),
+                    lambda: self.server.recommendations_func(SEARCH_PAGE_RESULTS),
                     offset,
                     limit,
                 )
@@ -291,7 +291,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                 else:
                     payload = self.server.paged(
                         ("video_search", query_text),
-                        lambda: self.server.search_func(query_text, MAX_PAGE_RESULTS),
+                        lambda: self.server.search_func(query_text, SEARCH_PAGE_RESULTS),
                         offset,
                         limit,
                     )

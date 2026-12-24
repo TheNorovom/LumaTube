@@ -28,8 +28,7 @@ def _options(**extra):
         "socket_timeout": 30,
         "extractor_args": {
             "youtube": {
-                "player_client": ["android_vr", "tv"],
-                "player_skip": ["webpage", "configs"],
+                "player_client": ["android_vr", "web"],
             }
         },
     }
@@ -88,7 +87,7 @@ def search_videos(query, limit=5):
         raise BackendError("empty search query")
     limit = max(1, min(int(limit), 100))
     yt_dlp = _ydl()
-    target = "ytsearch{0}:{1}".format(limit, query.strip())
+    target = "ytsearch60:{0}".format(query.strip())
     with yt_dlp.YoutubeDL(_options(extract_flat=True)) as ydl:
         info = ydl.extract_info(target, download=False)
     entries = info.get("entries") or []
@@ -140,7 +139,10 @@ def channel_base_url(url):
 
 
 def channel_videos_url(url):
-    return channel_base_url(url) + "/videos"
+    base = channel_base_url(url)
+    if base.endswith(("/videos", "/streams", "/shorts")):
+        return base
+    return base.rstrip("/") + "/videos"
 
 
 def _flatten_channel_entries(entries):
@@ -178,7 +180,7 @@ def get_channel_videos(url, limit=100):
 
 
 def get_recommendations(limit=100):
-    return search_videos("trending videos", limit)
+    return search_videos("trending videos", max(60, limit))
 
 
 def get_video_info(url):

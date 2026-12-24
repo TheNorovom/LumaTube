@@ -129,6 +129,14 @@ class FormatSelectionTests(unittest.TestCase):
             youtube_backend.channel_videos_url("https://www.youtube.com/@handle/videos"),
             "https://www.youtube.com/@handle/videos",
         )
+        self.assertEqual(
+            youtube_backend.channel_videos_url("https://www.youtube.com/@handle/streams"),
+            "https://www.youtube.com/@handle/streams",
+        )
+        self.assertEqual(
+            youtube_backend.channel_videos_url("https://www.youtube.com/@handle/shorts"),
+            "https://www.youtube.com/@handle/shorts",
+        )
 
     def test_normalize_url(self):
         self.assertEqual(
@@ -144,8 +152,7 @@ class FormatSelectionTests(unittest.TestCase):
             options["extractor_args"],
             {
                 "youtube": {
-                    "player_client": ["android_vr", "tv"],
-                    "player_skip": ["webpage", "configs"],
+                    "player_client": ["android_vr", "web"],
                 }
             },
         )
@@ -188,6 +195,58 @@ class FormatSelectionTests(unittest.TestCase):
         ]
         flattened = youtube_backend._flatten_channel_entries(entries)
         self.assertEqual([item["id"] for item in flattened], ["v1", "v2", "v3"])
+
+    def test_get_channel_videos_uses_videos_tab_and_flattens_entries(self):
+        targets = []
+
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                targets.append(url)
+                return {
+                    "entries": [{
+                        "title": "Videos",
+                        "entries": [{"id": "v1", "title": "Video 1", "url": "http://watch/v1"}],
+                    }]
+                }
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+            videos = youtube_backend.get_channel_videos("https://www.youtube.com/@handle")
+        self.assertEqual(targets, ["https://www.youtube.com/@handle/videos"])
+        self.assertEqual([video["id"] for video in videos], ["v1"])
+
+    def test_search_videos_requests_sixty_results(self):
+        targets = []
+
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                targets.append(url)
+                return {"entries": []}
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+            youtube_backend.search_videos("test", 15)
+        self.assertEqual(targets, ["ytsearch60:test"])
 
     def test_get_video_info_uses_uploader_url_and_normalizes_avatar(self):
         class FakeYdl:
@@ -270,7 +329,7 @@ class YtdlpCommandTests(unittest.TestCase):
             self.assertIn("ffmpeg:-movflags +faststart", command)
             self.assertEqual(
                 command[command.index("--extractor-args") + 1],
-                "youtube:player_client=android_vr,tv;player_skip=webpage,configs",
+                "youtube:player_client=android_vr,web",
             )
             self.assertTrue(output.exists())
 
@@ -558,6 +617,7 @@ class BackendServerTests(unittest.TestCase):
         self.assertEqual(len(second["results"]), 2)
         self.assertFalse(second["has_more"])
         self.assertEqual(len(self.recommendation_calls), 1)
+        self.assertEqual(self.recommendation_calls[0], 60)
 
     def test_search_pagination_uses_cache(self):
         calls = []

@@ -164,6 +164,7 @@ namespace YouTubeClient
                         ChannelSubscribers.Text = channelInfo.SubscriberCount;
                         if (!string.IsNullOrEmpty(channelInfo.ThumbnailUrl))
                         {
+                            _info.ChannelThumbnail = channelInfo.ThumbnailUrl;
                             ChannelAvatar.Source = new BitmapImage(
                                 _api.GetThumbnailUri(channelInfo.ThumbnailUrl));
                         }
@@ -234,8 +235,9 @@ namespace YouTubeClient
             }
             var channel = new ChannelItem
             {
-                Title = _info.Channel,
+                Title = ChannelText.Text,
                 Url = _info.ChannelUrl,
+                ThumbnailUrl = _info.ChannelThumbnail,
                 Cover = ChannelAvatar.Source as BitmapImage,
                 SubscriberCount = ChannelSubscribers.Text
             };
