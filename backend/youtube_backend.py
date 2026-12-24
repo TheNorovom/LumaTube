@@ -63,6 +63,8 @@ def _entry_to_video(entry):
         "duration": entry.get("duration") or 0,
         "thumbnail": thumbnail,
         "description": entry.get("description") or "",
+        "view_count": entry.get("view_count") or 0,
+        "upload_date": entry.get("upload_date") or "",
     }
 
 
@@ -127,13 +129,37 @@ def channel_videos_url(url):
     return channel_base_url(url) + "/videos"
 
 
+def _flatten_channel_entries(entries):
+    entries = [entry for entry in entries or [] if entry]
+    nested_tabs = [entry for entry in entries if entry.get("entries")]
+    selected_tab = None
+    if nested_tabs:
+        selected_tab = next(
+            (
+                tab
+                for tab in nested_tabs
+                if "video" in (tab.get("title") or tab.get("id") or "").lower()
+            ),
+            nested_tabs[0],
+        )
+    flattened = []
+    for entry in entries:
+        nested = entry.get("entries")
+        if nested:
+            if entry is selected_tab:
+                flattened.extend(_flatten_channel_entries(nested))
+        else:
+            flattened.append(entry)
+    return flattened
+
+
 def get_channel_videos(url, limit=100):
     limit = max(1, min(int(limit), 100))
     target = channel_videos_url(url)
     yt_dlp = _ydl()
     with yt_dlp.YoutubeDL(_options(extract_flat=True)) as ydl:
         info = ydl.extract_info(target, download=False)
-    entries = info.get("entries") or []
+    entries = _flatten_channel_entries(info.get("entries") or [])
     return [_entry_to_video(entry) for entry in entries if entry][:limit]
 
 
@@ -148,7 +174,10 @@ def get_video_info(url):
     with yt_dlp.YoutubeDL(_options()) as ydl:
         info = ydl.extract_info(url, download=False)
     video = _entry_to_video(info)
-    video["channel_url"] = info.get("channel_url") or ""
+    video["channel_url"] = info.get("channel_url") or info.get("uploader_url") or ""
+    video["channel_thumbnail"] = _normalize_url(
+        info.get("channel_thumbnail") or info.get("author_thumbnail") or ""
+    )
     video["view_count"] = info.get("view_count") or 0
     video["like_count"] = info.get("like_count") or 0
     video["upload_date"] = info.get("upload_date") or ""
@@ -188,7 +217,9 @@ def get_channel_info(url):
     try:
         with yt_dlp.YoutubeDL(_options(extract_flat=True)) as videos_ydl:
             videos_info = videos_ydl.extract_info(channel_videos_url(url), download=False)
-        video_count = videos_info.get("playlist_count") or len(videos_info.get("entries") or []) or 0
+        video_count = videos_info.get("playlist_count") or len(
+            _flatten_channel_entries(videos_info.get("entries") or [])
+        ) or 0
     except Exception:
         video_count = 0
     return {
@@ -211,7 +242,10 @@ def get_related_videos(info, limit=10):
         return []
     video_id = info.get("id") or ""
     related = search_videos(query, limit + 1)
-    return [item for item in related if item.get("id") != video_id][:limit]
+    filtered = [item for item in related if item.get("id") != video_id]
+    if not filtered:
+        filtered = search_videos("related videos", limit)
+    return filtered[:limit]
 
 
 def get_comments(url, limit=15):

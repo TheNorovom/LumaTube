@@ -1,7 +1,7 @@
 <Page x:Class="YouTubeClient.HistoryPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      Background="#FF121212">
+      Background="#FF000000">
   <Grid Margin="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -40,9 +40,9 @@
                      Stretch="Fill" />
               <Border HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
-                      Background="#CC000000">
+                      Background="#F2FFFFFF">
                 <TextBlock Text="{Binding Duration}"
-                           Foreground="White"
+                           Foreground="#FF000000"
                            FontSize="11"
                            Margin="4,2" />
               </Border>
@@ -51,12 +51,16 @@
               <TextBlock Text="{Binding Title}"
                          Foreground="White"
                          FontSize="15"
+                         FontWeight="SemiBold"
                          MaxLines="2"
                          TextTrimming="CharacterEllipsis"
                          TextWrapping="Wrap" />
               <TextBlock Text="{Binding Subtitle}"
-                         Foreground="#FFB0B0B0"
+                         Foreground="#FFAAAAAA"
                          FontSize="13" />
+              <TextBlock Text="{Binding Meta}"
+                         Foreground="#FF808080"
+                         FontSize="12" />
             </StackPanel>
           </Grid>
         </DataTemplate>

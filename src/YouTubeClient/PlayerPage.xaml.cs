@@ -1,7 +1,12 @@
 using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 using YouTubeClient.Models;
@@ -16,7 +21,7 @@ namespace YouTubeClient
         private VideoItem _videoItem;
         private VideoInfo _info;
         private TimeSpan? _pendingPosition;
-        private bool _fullScreen;
+        private string _reaction = string.Empty;
 
         public PlayerPage()
         {
@@ -35,6 +40,8 @@ namespace YouTubeClient
             }
             TitleText.Text = _videoItem.Title;
             ChannelText.Text = _videoItem.Channel;
+            ChannelSubscribers.Text = string.Empty;
+            LoadReaction();
             LoadStream();
             await HistoryStore.AddAsync(_videoItem);
             await LoadInfoAsync();
@@ -46,14 +53,51 @@ namespace YouTubeClient
             return item == null ? "360" : item.Tag as string;
         }
 
+        private string ReactionKey()
+        {
+            return "reaction_" + (_videoItem == null ? string.Empty : _videoItem.Id);
+        }
+
+        private void LoadReaction()
+        {
+            _reaction = string.Empty;
+            object value;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(ReactionKey(), out value))
+            {
+                _reaction = value as string ?? string.Empty;
+            }
+            UpdateReactionButtons();
+        }
+
+        private void SaveReaction(string value)
+        {
+            _reaction = value;
+            ApplicationData.Current.LocalSettings.Values[ReactionKey()] = value;
+            UpdateReactionButtons();
+        }
+
+        private void UpdateReactionButtons()
+        {
+            long likes = _info == null ? 0 : _info.LikeCount;
+            LikeButton.Content = "Лайк " + likes;
+            DislikeButton.Content = "Дизлайк";
+            LikeButton.Background = new SolidColorBrush(_reaction == "like"
+                ? ColorHelper.FromArgb(255, 230, 33, 23)
+                : ColorHelper.FromArgb(255, 32, 32, 32));
+            DislikeButton.Background = new SolidColorBrush(_reaction == "dislike"
+                ? ColorHelper.FromArgb(255, 230, 33, 23)
+                : ColorHelper.FromArgb(255, 32, 32, 32));
+        }
+
         private void LoadStream()
         {
             if (_videoItem == null)
             {
                 return;
             }
-            StatusText.Text = "Подготовка " + SelectedQuality() + "p…";
-            Player.Source = _api.GetPlaybackUri(_videoItem.Url, SelectedQuality());
+            string quality = SelectedQuality();
+            StatusText.Text = "Подготовка " + quality + "p…";
+            Player.Source = _api.GetPlaybackUri(_videoItem.Url, quality);
             Player.Play();
         }
 
@@ -66,19 +110,26 @@ namespace YouTubeClient
                 {
                     TitleText.Text = _info.Title;
                 }
-                StatsText.Text = _info.ViewCount.ToString() + " просмотров · "
-                    + _info.LikeCount.ToString() + " лайков"
+                StatsText.Text = _info.ViewCount + " просмотров"
                     + (string.IsNullOrEmpty(_info.UploadDate) ? string.Empty : " · " + _info.UploadDate);
                 ChannelText.Text = _info.Channel;
                 DescriptionText.Text = _info.Description ?? string.Empty;
                 RelatedList.ItemsSource = _info.Related;
                 CommentsList.ItemsSource = _info.Comments;
+                CommentsTabButton.Content = "КОММЕНТАРИИ (" + _info.Comments.Count + ")";
+                UpdateReactionButtons();
+                if (!string.IsNullOrEmpty(_info.ChannelThumbnail))
+                {
+                    ChannelAvatar.Source = new BitmapImage(
+                        _api.GetThumbnailUri(_info.ChannelThumbnail));
+                }
                 if (!string.IsNullOrEmpty(_info.ChannelUrl))
                 {
                     try
                     {
                         var channelInfo = await _api.GetChannelInfoAsync(_info.ChannelUrl);
                         ChannelText.Text = channelInfo.Title;
+                        ChannelSubscribers.Text = channelInfo.SubscriberCount;
                         if (!string.IsNullOrEmpty(channelInfo.ThumbnailUrl))
                         {
                             ChannelAvatar.Source = new BitmapImage(
@@ -97,12 +148,26 @@ namespace YouTubeClient
 
         private void OnQualityChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_videoItem == null)
+            if (_videoItem == null || e.AddedItems.Count == 0)
+            {
+                return;
+            }
+            var item = e.AddedItems[0] as ComboBoxItem;
+            if (item == null)
+            {
+                return;
+            }
+            string quality = item.Tag as string;
+            if (string.IsNullOrEmpty(quality))
             {
                 return;
             }
             _pendingPosition = Player.Position;
-            LoadStream();
+            Player.Stop();
+            Player.Source = null;
+            StatusText.Text = "Загрузка " + quality + "p…";
+            Player.Source = _api.GetPlaybackUri(_videoItem.Url, quality);
+            Player.Play();
         }
 
         private void OnMediaOpened(object sender, RoutedEventArgs e)
@@ -117,6 +182,7 @@ namespace YouTubeClient
 
         private void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
         {
+            Debug.WriteLine("MediaFailed: " + e.ErrorMessage);
             StatusText.Text = "Ошибка воспроизведения: " + e.ErrorMessage;
         }
 
@@ -137,7 +203,8 @@ namespace YouTubeClient
             {
                 Title = _info.Channel,
                 Url = _info.ChannelUrl,
-                Cover = ChannelAvatar.Source as BitmapImage
+                Cover = ChannelAvatar.Source as BitmapImage,
+                SubscriberCount = ChannelSubscribers.Text
             };
             Frame.Navigate(typeof(ChannelPage), channel);
         }
@@ -151,19 +218,55 @@ namespace YouTubeClient
             }
         }
 
-        private void OnFullScreenClick(object sender, RoutedEventArgs e)
+        private void OnLikeClick(object sender, RoutedEventArgs e)
         {
-            _fullScreen = !_fullScreen;
-            if (_fullScreen)
+            if (_videoItem != null)
             {
-                PlayerRow.Height = new GridLength(1, GridUnitType.Star);
-                InfoScroll.Visibility = Visibility.Collapsed;
+                SaveReaction(_reaction == "like" ? string.Empty : "like");
             }
-            else
+        }
+
+        private void OnDislikeClick(object sender, RoutedEventArgs e)
+        {
+            if (_videoItem != null)
             {
-                PlayerRow.Height = new GridLength(220);
-                InfoScroll.Visibility = Visibility.Visible;
+                SaveReaction(_reaction == "dislike" ? string.Empty : "dislike");
             }
+        }
+
+        private void OnShareClick(object sender, RoutedEventArgs e)
+        {
+            if (_videoItem == null)
+            {
+                return;
+            }
+            Clipboard.SetText(_videoItem.Url);
+            StatusText.Text = "Ссылка скопирована";
+        }
+
+        private void OnRelatedTabClick(object sender, RoutedEventArgs e)
+        {
+            ShowTab("related");
+        }
+
+        private void OnCommentsTabClick(object sender, RoutedEventArgs e)
+        {
+            ShowTab("comments");
+        }
+
+        private void ShowTab(string tab)
+        {
+            bool related = tab == "related";
+            RelatedList.Visibility = related ? Visibility.Visible : Visibility.Collapsed;
+            CommentsList.Visibility = related ? Visibility.Collapsed : Visibility.Visible;
+            RelatedTabButton.BorderBrush = new SolidColorBrush(related
+                ? ColorHelper.FromArgb(255, 230, 33, 23)
+                : Colors.Transparent);
+            RelatedTabButton.BorderThickness = new Thickness(0, 0, 0, related ? 3 : 0);
+            CommentsTabButton.BorderBrush = new SolidColorBrush(related
+                ? Colors.Transparent
+                : ColorHelper.FromArgb(255, 230, 33, 23));
+            CommentsTabButton.BorderThickness = new Thickness(0, 0, 0, related ? 0 : 3);
         }
 
         private void OnBackClick(object sender, RoutedEventArgs e)

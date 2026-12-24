@@ -69,6 +69,7 @@ namespace YouTubeClient.Services
                 Title = root.GetNamedString("title", string.Empty),
                 Channel = root.GetNamedString("channel", string.Empty),
                 ChannelUrl = root.GetNamedString("channel_url", string.Empty),
+                ChannelThumbnail = root.GetNamedString("channel_thumbnail", string.Empty),
                 ViewCount = (long)root.GetNamedNumber("view_count", 0),
                 LikeCount = (long)root.GetNamedNumber("like_count", 0),
                 UploadDate = root.GetNamedString("upload_date", string.Empty),
@@ -155,12 +156,22 @@ namespace YouTubeClient.Services
         {
             string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
             string channel = obj.GetNamedString("channel", string.Empty);
+            long viewCount = (long)obj.GetNamedNumber("view_count", 0);
+            string uploadDate = obj.GetNamedString("upload_date", string.Empty);
+            string meta = viewCount > 0 ? viewCount + " просмотров" : string.Empty;
+            if (!string.IsNullOrEmpty(uploadDate))
+            {
+                meta = string.IsNullOrEmpty(meta) ? uploadDate : meta + " • " + uploadDate;
+            }
             return new VideoItem
             {
                 Id = obj.GetNamedString("id", string.Empty),
                 Title = obj.GetNamedString("title", string.Empty),
                 Channel = channel,
                 Subtitle = channel,
+                Meta = meta,
+                ViewCount = viewCount,
+                UploadDate = uploadDate,
                 Url = obj.GetNamedString("url", string.Empty),
                 Duration = FormatDuration(obj.GetNamedNumber("duration", 0)),
                 ThumbnailUrl = thumbnail,

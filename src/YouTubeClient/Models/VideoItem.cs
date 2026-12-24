@@ -10,6 +10,9 @@ namespace YouTubeClient.Models
         public string Url { get; set; }
         public string Duration { get; set; }
         public string Subtitle { get; set; }
+        public string Meta { get; set; }
+        public long ViewCount { get; set; }
+        public string UploadDate { get; set; }
         public string ThumbnailUrl { get; set; }
         public BitmapImage Cover { get; set; }
     }

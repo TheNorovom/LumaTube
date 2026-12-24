@@ -153,6 +153,56 @@ class FormatSelectionTests(unittest.TestCase):
             "https://www.youtube.com/channel/UC123",
         )
 
+    def test_flatten_channel_entries_selects_video_tab(self):
+        entries = [
+            {"title": "Home", "entries": [{"id": "home", "title": "Home video"}]},
+            {"title": "Videos", "entries": [{"id": "v1", "title": "V1"}, {"id": "v2", "title": "V2"}]},
+            {"id": "v3", "title": "V3"},
+        ]
+        flattened = youtube_backend._flatten_channel_entries(entries)
+        self.assertEqual([item["id"] for item in flattened], ["v1", "v2", "v3"])
+
+    def test_get_video_info_uses_uploader_url_and_normalizes_avatar(self):
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                return {
+                    "id": "v1",
+                    "title": "Video",
+                    "uploader_url": "https://www.youtube.com/@channel",
+                    "author_thumbnail": "//yt3.ggpht.com/avatar.jpg",
+                    "formats": [],
+                }
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+            info = youtube_backend.get_video_info("https://www.youtube.com/watch?v=v1")
+        self.assertEqual(info["channel_url"], "https://www.youtube.com/@channel")
+        self.assertEqual(info["channel_thumbnail"], "https://yt3.ggpht.com/avatar.jpg")
+
+    def test_related_videos_exclude_current_video(self):
+        results = [
+            {"id": "current", "title": "Current"},
+            {"id": "r1", "title": "Related 1"},
+            {"id": "r2", "title": "Related 2"},
+        ]
+        with mock.patch.object(youtube_backend, "search_videos", return_value=results):
+            related = youtube_backend.get_related_videos({"id": "current", "title": "Current"}, limit=2)
+        self.assertEqual([item["id"] for item in related], ["r1", "r2"])
+
+    def test_format_video_count(self):
+        self.assertEqual(youtube_backend.format_video_count(145), "145 видео")
+        self.assertEqual(youtube_backend.format_video_count(0), "0 видео")
+
     def test_headers_to_string(self):
         self.assertEqual(
             youtube_backend.headers_to_string({"User-Agent": "Agent", "X-Test": "yes"}),
@@ -192,6 +242,17 @@ class YtdlpCommandTests(unittest.TestCase):
             self.assertIn("--merge-output-format", command)
             self.assertIn("ffmpeg:-movflags +faststart", command)
             self.assertTrue(output.exists())
+
+    def test_yt_dlp_mux_error_contains_stderr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "cache.mp4"
+            failed = subprocess.CompletedProcess(
+                ["yt-dlp"], 1, stdout=b"", stderr=b"bad stream stderr"
+            )
+            with mock.patch.object(backend_server.subprocess, "run", return_value=failed):
+                with self.assertRaises(youtube_backend.BackendError) as ctx:
+                    backend_server.yt_dlp_mux_to_file("http://watch/1", "720", output)
+            self.assertIn("bad stream stderr", str(ctx.exception))
 
 
 class UpstreamHandler(BaseHTTPRequestHandler):

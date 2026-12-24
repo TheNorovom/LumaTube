@@ -49,6 +49,11 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(family.attrib["MinVersion"], "10.0.15063.0")
         self.assertEqual(family.attrib["MaxVersionTested"], "10.0.15063.0")
 
+    def test_package_version_is_1_2(self):
+        identity = self.manifest.find("m:Identity", MANIFEST_NS)
+        self.assertIsNotNone(identity)
+        self.assertEqual(identity.attrib["Version"], "1.2.0.0")
+
     def test_phone_identity_and_runtime_directives_use_expected_namespaces(self):
         phone_identity = self.manifest.find("mp:PhoneIdentity", MP_NS)
         self.assertIsNotNone(phone_identity)
