@@ -13,7 +13,6 @@ namespace YouTubeClient.Networking
         public AppNetworkTransport(ServerSettings settings)
         {
             _settings = settings;
-            _client.Timeout = TimeSpan.FromSeconds(30);
         }
 
         public async Task<string> GetStringAsync(string pathAndQuery)
