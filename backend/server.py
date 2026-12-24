@@ -38,6 +38,7 @@ from youtube_backend import (
     get_related_videos,
     get_video_info,
     headers_to_string,
+    js_runtime_cli_args,
     resolve_stream,
     search_channels,
     search_videos,
@@ -53,8 +54,8 @@ SEARCH_PAGE_RESULTS = 60
 TOKEN_PATH = Path.home() / ".config" / "lumia-youtube" / "token.txt"
 CACHE_DIR = Path("/tmp/lumia-yt-cache")
 CACHE_MAX_AGE = 30 * 60
-DENO_V8_FLAGS = "--max-old-space-size=128"
-os.environ.setdefault("DENO_V8_FLAGS", DENO_V8_FLAGS)
+DENO_V8_FLAGS = "--max-old-space-size=512"
+os.environ["DENO_V8_FLAGS"] = DENO_V8_FLAGS
 
 
 def yt_dlp_mux_to_file(watch_url, quality, output_path):
@@ -68,6 +69,9 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
         "yt-dlp",
         "--no-playlist",
         "--no-warnings",
+    ]
+    command.extend(js_runtime_cli_args())
+    command.extend([
         "-f",
         selector,
         "--merge-output-format",
@@ -77,7 +81,7 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
         "-o",
         str(output_path),
         watch_url,
-    ]
+    ])
     result = subprocess.run(
         command,
         stdout=subprocess.PIPE,

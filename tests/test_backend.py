@@ -41,6 +41,14 @@ def sample_formats():
 
 
 class FormatSelectionTests(unittest.TestCase):
+    def setUp(self):
+        youtube_backend._VIDEO_INFO_CACHE.clear()
+        youtube_backend._VIDEO_INFO_LOCKS.clear()
+
+    def tearDown(self):
+        youtube_backend._VIDEO_INFO_CACHE.clear()
+        youtube_backend._VIDEO_INFO_LOCKS.clear()
+
     def test_combined_selection_prefers_max_height(self):
         stream = youtube_backend.select_stream_format(sample_formats(), max_height=720)
         self.assertEqual(stream["kind"], "direct")
@@ -272,6 +280,57 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertEqual(info["channel_thumbnail"], "https://yt3.ggpht.com/avatar.jpg")
         self.assertEqual(info["channel_avatar"], info["channel_thumbnail"])
 
+    def test_video_info_cache_is_shared_with_resolve_stream(self):
+        calls = []
+
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                calls.append(url)
+                return {
+                    "id": "cached",
+                    "title": "Cached video",
+                    "channel_id": "UC123",
+                    "formats": sample_formats(),
+                }
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+            first = youtube_backend.get_video_info("https://www.youtube.com/watch?v=cached")
+            second = youtube_backend.get_video_info("https://www.youtube.com/watch?v=cached&feature=share")
+            stream = youtube_backend.resolve_stream("https://www.youtube.com/watch?v=cached", 360)
+        self.assertEqual(len(calls), 1)
+        self.assertIs(first, second)
+        self.assertEqual(first["channel_url"], "https://www.youtube.com/channel/UC123")
+        self.assertEqual(stream["kind"], "direct")
+
+    def test_js_runtimes_prefer_node_and_quickjs_over_deno(self):
+        paths = {"node": "/usr/bin/node", "qjs": "/usr/bin/qjs", "deno": "/usr/bin/deno"}
+        with mock.patch.object(youtube_backend.shutil, "which", side_effect=lambda name: paths.get(name)):
+            options = youtube_backend._options()
+            cli_args = youtube_backend.js_runtime_cli_args()
+        self.assertEqual(
+            options["js_runtimes"],
+            {
+                "node": {"path": "/usr/bin/node"},
+                "quickjs": {"path": "/usr/bin/qjs"},
+            },
+        )
+        self.assertNotIn("deno", options["js_runtimes"])
+        self.assertEqual(cli_args[0], "--no-js-runtimes")
+        self.assertIn("node:/usr/bin/node", cli_args)
+        self.assertIn("quickjs:/usr/bin/qjs", cli_args)
+        self.assertFalse(any("deno" in item for item in cli_args))
+
     def test_related_videos_exclude_current_video(self):
         results = [
             {"id": "current", "title": "Current"},
@@ -327,7 +386,7 @@ class YtdlpCommandTests(unittest.TestCase):
             self.assertNotIn("--extractor-args", command)
             self.assertEqual(
                 run.call_args[1]["env"]["DENO_V8_FLAGS"],
-                "--max-old-space-size=128",
+                "--max-old-space-size=512",
             )
             self.assertTrue(output.exists())
 

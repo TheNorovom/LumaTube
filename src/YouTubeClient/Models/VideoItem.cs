@@ -7,6 +7,8 @@ namespace YouTubeClient.Models
         public string Id { get; set; }
         public string Title { get; set; }
         public string Channel { get; set; }
+        public string ChannelUrl { get; set; }
+        public string ChannelAvatar { get; set; }
         public string Url { get; set; }
         public string Duration { get; set; }
         public string Subtitle { get; set; }

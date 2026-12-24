@@ -23,6 +23,7 @@ namespace YouTubeClient
         private TimeSpan? _pendingPosition;
         private string _reaction = string.Empty;
         private bool _subscribed;
+        private bool _channelLoading;
 
         public PlayerPage()
         {
@@ -237,23 +238,80 @@ namespace YouTubeClient
                 : Visibility.Visible;
         }
 
-        private void OnChannelClick(object sender, RoutedEventArgs e)
+        private async void OnChannelClick(object sender, RoutedEventArgs e)
         {
-            if (_info == null || string.IsNullOrEmpty(_info.ChannelUrl))
+            if (_channelLoading)
             {
                 return;
             }
-            var channel = new ChannelItem
+            _channelLoading = true;
+            try
             {
-                Title = _info.Channel,
-                Url = _info.ChannelUrl,
-                ThumbnailUrl = !string.IsNullOrEmpty(_info.ChannelAvatar)
-                    ? _info.ChannelAvatar
-                    : _info.ChannelThumbnail,
-                Cover = ChannelAvatar.Source as BitmapImage,
-                SubscriberCount = ChannelSubscribers.Text
-            };
-            Frame.Navigate(typeof(ChannelPage), channel);
+                var channel = await ResolveChannelItemAsync();
+                if (channel != null)
+                {
+                    Frame.Navigate(typeof(ChannelPage), channel);
+                }
+                else
+                {
+                    StatusText.Text = "Канал не найден.";
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "Ошибка загрузки канала: " + ex.Message;
+            }
+            finally
+            {
+                _channelLoading = false;
+            }
+        }
+
+        private async Task<ChannelItem> ResolveChannelItemAsync()
+        {
+            if (_info != null && !string.IsNullOrEmpty(_info.ChannelUrl))
+            {
+                return new ChannelItem
+                {
+                    Title = _info.Channel,
+                    Url = _info.ChannelUrl,
+                    ThumbnailUrl = !string.IsNullOrEmpty(_info.ChannelAvatar)
+                        ? _info.ChannelAvatar
+                        : _info.ChannelThumbnail,
+                    Cover = ChannelAvatar.Source as BitmapImage,
+                    SubscriberCount = ChannelSubscribers.Text
+                };
+            }
+            if (_videoItem != null && !string.IsNullOrEmpty(_videoItem.ChannelUrl))
+            {
+                return new ChannelItem
+                {
+                    Title = _videoItem.Channel,
+                    Url = _videoItem.ChannelUrl,
+                    ThumbnailUrl = _videoItem.ChannelAvatar,
+                    Cover = ChannelAvatar.Source as BitmapImage,
+                    SubscriberCount = ChannelSubscribers.Text
+                };
+            }
+            string channelName = _videoItem != null
+                ? _videoItem.Channel
+                : (_info != null ? _info.Channel : string.Empty);
+            if (!string.IsNullOrEmpty(channelName))
+            {
+                var page = await _api.SearchChannelsAsync(channelName, 0, 5);
+                foreach (var channel in page.Items)
+                {
+                    if (!string.IsNullOrEmpty(channel.Url))
+                    {
+                        if (channel.Cover == null)
+                        {
+                            channel.Cover = ChannelAvatar.Source as BitmapImage;
+                        }
+                        return channel;
+                    }
+                }
+            }
+            return null;
         }
 
         private void OnSubscribeClick(object sender, RoutedEventArgs e)

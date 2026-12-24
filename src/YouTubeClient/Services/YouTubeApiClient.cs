@@ -182,6 +182,11 @@ namespace YouTubeClient.Services
             string channel = obj.GetNamedString("channel", string.Empty);
             long viewCount = (long)obj.GetNamedNumber("view_count", 0);
             string uploadDate = obj.GetNamedString("upload_date", string.Empty);
+            string channelAvatar = obj.GetNamedString("channel_avatar", string.Empty);
+            if (string.IsNullOrEmpty(channelAvatar))
+            {
+                channelAvatar = obj.GetNamedString("channel_thumbnail", string.Empty);
+            }
             string meta = viewCount > 0 ? viewCount + " просмотров" : string.Empty;
             if (!string.IsNullOrEmpty(uploadDate))
             {
@@ -192,6 +197,8 @@ namespace YouTubeClient.Services
                 Id = obj.GetNamedString("id", string.Empty),
                 Title = obj.GetNamedString("title", string.Empty),
                 Channel = channel,
+                ChannelUrl = obj.GetNamedString("channel_url", string.Empty),
+                ChannelAvatar = channelAvatar,
                 Subtitle = channel,
                 Meta = meta,
                 ViewCount = viewCount,

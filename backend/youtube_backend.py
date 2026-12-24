@@ -4,11 +4,20 @@ yt-dlp is imported lazily so format selection and response mapping can be
 unit-tested without the dependency installed.
 """
 
-from urllib.parse import quote
+import shutil
+import threading
+import time
+from urllib.parse import parse_qs, quote, urlparse
 
 
 class BackendError(Exception):
     pass
+
+
+VIDEO_INFO_CACHE_TTL = 15 * 60
+_VIDEO_INFO_CACHE = {}
+_VIDEO_INFO_CACHE_LOCK = threading.Lock()
+_VIDEO_INFO_LOCKS = {}
 
 
 def _ydl():
@@ -19,6 +28,42 @@ def _ydl():
     return yt_dlp
 
 
+def _available_js_runtimes():
+    runtimes = {}
+    node = shutil.which("node")
+    if node:
+        runtimes["node"] = {"path": node}
+    quickjs = shutil.which("qjs")
+    if quickjs:
+        runtimes["quickjs"] = {"path": quickjs}
+    return runtimes
+
+
+def js_runtime_cli_args():
+    runtimes = _available_js_runtimes()
+    if not runtimes:
+        return []
+    args = ["--no-js-runtimes"]
+    for name, config in runtimes.items():
+        args.extend(["--js-runtimes", "{0}:{1}".format(name, config["path"])])
+    return args
+
+
+def _video_info_key(url):
+    parsed = urlparse(url)
+    video_id = parse_qs(parsed.query).get("v", [""])[0]
+    if not video_id and parsed.netloc.lower().endswith("youtu.be"):
+        video_id = parsed.path.strip("/").split("/")[0]
+    return video_id or url
+
+
+def _video_info_lock(key):
+    with _VIDEO_INFO_CACHE_LOCK:
+        if key not in _VIDEO_INFO_LOCKS:
+            _VIDEO_INFO_LOCKS[key] = threading.Lock()
+        return _VIDEO_INFO_LOCKS[key]
+
+
 def _options(**extra):
     options = {
         "quiet": True,
@@ -27,6 +72,9 @@ def _options(**extra):
         "skip_download": True,
         "socket_timeout": 30,
     }
+    runtimes = _available_js_runtimes()
+    if runtimes:
+        options["js_runtimes"] = runtimes
     options.update(extra)
     return options
 
@@ -55,6 +103,23 @@ def _best_thumbnail(entry):
     return ""
 
 
+def _channel_url(info):
+    channel_id = info.get("channel_id") or ""
+    return info.get("channel_url") or info.get("uploader_url") or (
+        "https://www.youtube.com/channel/" + channel_id if channel_id else ""
+    )
+
+
+def _channel_avatar(info):
+    direct = info.get("channel_avatar") or info.get("channel_thumbnail") or info.get("author_thumbnail") or ""
+    if _valid_thumbnail(direct):
+        return _valid_thumbnail(direct)
+    return _best_thumbnail({
+        "thumbnail": direct,
+        "thumbnails": info.get("channel_thumbnails") or [],
+    })
+
+
 def _entry_to_video(entry):
     video_id = entry.get("id") or ""
     url = entry.get("webpage_url") or entry.get("url") or ""
@@ -74,6 +139,9 @@ def _entry_to_video(entry):
         "description": entry.get("description") or "",
         "view_count": entry.get("view_count") or 0,
         "upload_date": entry.get("upload_date") or "",
+        "channel_id": entry.get("channel_id") or "",
+        "channel_url": _channel_url(entry),
+        "channel_avatar": _channel_avatar(entry),
     }
 
 
@@ -181,24 +249,32 @@ def get_recommendations(limit=100):
 def get_video_info(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid video url")
-    yt_dlp = _ydl()
-    with yt_dlp.YoutubeDL(_options()) as ydl:
-        info = ydl.extract_info(url, download=False)
-    video = _entry_to_video(info)
-    video["channel_url"] = info.get("channel_url") or info.get("uploader_url") or ""
-    channel_thumbnail = info.get("channel_thumbnail") or info.get("author_thumbnail") or ""
-    if not _valid_thumbnail(channel_thumbnail):
-        channel_thumbnail = _best_thumbnail({
-            "thumbnail": channel_thumbnail,
-            "thumbnails": info.get("channel_thumbnails") or [],
-        })
-    video["channel_thumbnail"] = _valid_thumbnail(channel_thumbnail)
-    video["channel_avatar"] = video["channel_thumbnail"]
-    video["view_count"] = info.get("view_count") or 0
-    video["like_count"] = info.get("like_count") or 0
-    video["upload_date"] = info.get("upload_date") or ""
-    video["formats"] = info.get("formats") or []
-    return video
+    key = _video_info_key(url)
+    now = time.time()
+    with _VIDEO_INFO_CACHE_LOCK:
+        entry = _VIDEO_INFO_CACHE.get(key)
+        if entry and entry[1] > now:
+            return entry[0]
+    lock = _video_info_lock(key)
+    with lock:
+        with _VIDEO_INFO_CACHE_LOCK:
+            entry = _VIDEO_INFO_CACHE.get(key)
+            if entry and entry[1] > time.time():
+                return entry[0]
+        yt_dlp = _ydl()
+        with yt_dlp.YoutubeDL(_options()) as ydl:
+            info = ydl.extract_info(url, download=False)
+        video = _entry_to_video(info)
+        video["channel_url"] = _channel_url(info)
+        video["channel_thumbnail"] = _channel_avatar(info)
+        video["channel_avatar"] = video["channel_thumbnail"]
+        video["view_count"] = info.get("view_count") or 0
+        video["like_count"] = info.get("like_count") or 0
+        video["upload_date"] = info.get("upload_date") or ""
+        video["formats"] = info.get("formats") or []
+        with _VIDEO_INFO_CACHE_LOCK:
+            _VIDEO_INFO_CACHE[key] = (video, time.time() + VIDEO_INFO_CACHE_TTL)
+        return video
 
 
 def format_subscribers(count):
