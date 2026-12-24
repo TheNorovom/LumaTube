@@ -27,7 +27,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $installer = Join-Path $env:AGENT_TEMP 'vs2017-buildtools.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'vs2017-buildtools.exe'
           Invoke-WebRequest -Uri 'https://aka.ms/vs/15/release/vs_buildtools.exe' -OutFile $installer
           & $installer --quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Workload.MSBuildTools --add Microsoft.VisualStudio.Workload.UniversalBuildTools --add Microsoft.VisualStudio.Component.VC.Tools.ARM
           if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { throw "Visual Studio 2017 installer exited with $LASTEXITCODE" }
@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $installer = Join-Path $env:AGENT_TEMP 'winsdksetup-15063.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'winsdksetup-15063.exe'
           Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=845298' -OutFile $installer
           & $installer /quiet /norestart /features 'OptionId.UWPManaged,OptionId.UWPCPP,OptionId.SigningTools'
           if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { throw "Windows SDK installer exited with $LASTEXITCODE" }
@@ -58,8 +58,8 @@ jobs:
           $plainPassword = 'AppxCiOnly'
           $securePassword = ConvertTo-SecureString $plainPassword -AsPlainText -Force
           $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=YouTubeClientLocal' -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyUsage DigitalSignature -FriendlyName 'YouTubeClient CI' -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={hta}1.3.6.1.5.5.7.3.3', '2.5.29.19={hex}0400')
-          $pfxPath = Join-Path $env:AGENT_TEMP 'YouTubeClientCI.pfx'
-          $cerPath = Join-Path $env:AGENT_TEMP 'YouTubeClientCI.cer'
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'YouTubeClientCI.pfx'
+          $cerPath = Join-Path $env:RUNNER_TEMP 'YouTubeClientCI.cer'
           Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePassword | Out-Null
           Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
           @("AppxCertPath=$pfxPath", "AppxCertPassword=$plainPassword", "AppxCertThumbprint=$($cert.Thumbprint)") | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -70,7 +70,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $msbuild = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\2017\BuildTools\MSBuild\15.0\Bin\MSBuild.exe'
           foreach ($configuration in @('Debug', 'Release')) {
-            $packageDir = Join-Path $env:AGENT_TEMP "appx\$configuration"
+            $packageDir = Join-Path $env:RUNNER_TEMP "appx\$configuration"
             New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
             & $msbuild 'YouTubeClient.sln' /t:Rebuild /p:Configuration=$configuration /p:Platform=ARM /p:AppxPackage=true /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideLoadOnly /p:GenerateAppxPackageOnBuild=true /p:UseDotNetNativeToolchain=true "/p:AppxPackageDir=$packageDir" /p:AppxPackageSigningEnabled=true "/p:PackageCertificateKeyFile=$env:AppxCertPath" "/p:PackageCertificatePassword=$env:AppxCertPassword" "/p:PackageCertificateThumbprint=$env:AppxCertThumbprint"
             if ($LASTEXITCODE -ne 0) { throw "MSBuild $configuration ARM failed with $LASTEXITCODE" }
@@ -86,8 +86,8 @@ jobs:
           foreach ($configuration in @('Debug', 'Release')) {
             $destination = Join-Path $env:GITHUB_WORKSPACE "artifacts/$configuration"
             New-Item -ItemType Directory -Force -Path $destination | Out-Null
-            Copy-Item (Join-Path $env:AGENT_TEMP "appx/$configuration/*.appx") $destination
-            Copy-Item (Join-Path $env:AGENT_TEMP 'YouTubeClientCI.cer') (Join-Path $destination 'YouTubeClientCI.cer')
+            Copy-Item (Join-Path $env:RUNNER_TEMP "appx/$configuration/*.appx") $destination
+            Copy-Item (Join-Path $env:RUNNER_TEMP 'YouTubeClientCI.cer') (Join-Path $destination 'YouTubeClientCI.cer')
           }
 
       - name: Upload ARM Debug artifact
