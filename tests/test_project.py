@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 MSBUILD_NS = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
 MANIFEST_NS = {"m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10"}
+UAP_NS = {"uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10"}
 
 
 class ProjectTests(unittest.TestCase):
@@ -46,6 +47,11 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(family.attrib["Name"], "Windows.Mobile")
         self.assertEqual(family.attrib["MinVersion"], "10.0.15063.0")
         self.assertEqual(family.attrib["MaxVersionTested"], "10.0.15063.0")
+
+    def test_splash_screen_is_inside_visual_elements(self):
+        visual_elements = self.manifest.find(".//uap:VisualElements", UAP_NS)
+        self.assertIsNotNone(visual_elements)
+        self.assertIsNotNone(visual_elements.find("uap:SplashScreen", UAP_NS))
 
     def test_internet_client_capability_is_declared(self):
         capabilities = [item.attrib.get("Name") for item in self.manifest.findall(".//m:Capability", MANIFEST_NS)]
