@@ -30,14 +30,14 @@
         <DataTemplate>
           <Grid Margin="0,4">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="112" />
+              <ColumnDefinition Width="88" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Grid Width="112" Height="68" Background="#FF000000">
+            <Grid Width="88" Height="88" Background="#FF000000">
               <Image Source="{Binding Cover}"
-                     Stretch="Uniform"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center" />
+                     Width="88"
+                     Height="88"
+                     Stretch="Fill" />
               <Border HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
                       Background="#CC000000">

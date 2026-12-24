@@ -40,15 +40,17 @@ python3 server.py --host 0.0.0.0 --port 8080
   кэшируется на сервере 5 минут.
 - `GET /api/channel?url=<channel-url>&offset=0&limit=15` — видео канала
   с такой же пагинацией.
-- `GET /api/info?url=<watch-url>` — метаданные ролика и выбранный формат потока.
-- `GET /api/thumb?url=<image-url>&size=low&token=...` — проксирование обложки
-  с правильным `Content-Type` (`image/jpeg` / `image/webp`); `size=low`
-  подменяет `hqdefault.jpg` на компактный `mqdefault.jpg`.
+- `GET /api/channel/info?url=<channel-url>` — название, аватар,
+  подписчики (`subscriber_count`) и количество видео канала.
+- `GET /api/info?url=<watch-url>` — метаданные ролика, похожие видео
+  и топ-комментарии (кэш 5 минут).
+- `GET /api/thumb?url=<image-url>&size=low&square=1&token=...` — обложки
+  с правильным `Content-Type`; `size=low` подменяет `hqdefault.jpg` на
+  `mqdefault.jpg`, `square=1` масштабирует изображение до 176×176.
 - `GET /api/stream?url=<watch-url>&quality=240|360|480|720&token=...` —
-  проксирование MP4-потока. Комбинированный H.264+AAC формат отдаётся напрямую
-  с поддержкой `Range`; если такого формата для выбранного качества нет,
-  раздельные video-only/audio-only потоки склеиваются через `ffmpeg`
-  (`-c copy`, fragmented MP4) с заголовками `yt-dlp`.
+  MP4 H.264+AAC с `Content-Length` и `Range`. Если комбинированного формата
+  нет, сервер вызывает `yt-dlp` с селектором нужного качества и сохраняет
+  результат в кэш-файл `/tmp/lumia-yt-cache/`.
 
 Пример с Lumia:
 
@@ -59,13 +61,11 @@ http://192.168.0.107:8080/api/stream?url=...&token=...
 
 ## Ограничения
 
-- Выбирается только комбинированный формат MP4 с видео H.264 (`avc`/`avc1`) и
-  аудио AAC (`aac`/`mp4a`); отдельные video-only/audio-only потоки не
-  поддерживаются, потому что `MediaElement` получает один URL.
-- Для склейки раздельных потоков на сервере должен быть установлен `ffmpeg`;
-  без перекодирования (`-c copy`).
-- При проксировании напрямую и при склейке передаются исходные
-  `http_headers` от `yt-dlp`, иначе googlevideo.com может вернуть 403.
+- Для Lumia выбираются совместимые потоки: видео `avc1` в MP4 с `fps <= 30`,
+  аудио AAC (`aac`/`mp4a`, включая `m4a`).
+- Для склейки и постобработки на сервере нужны `yt-dlp` и `ffmpeg`.
+- Прямые URL и headers от `yt-dlp` используются при прямом проксировании;
+  для mux сервер вызывает `yt-dlp` с готовым селектором формата.
 - Склеенные потоки кэшируются как MP4-файлы в `/tmp/lumia-yt-cache/`
   (`-movflags +faststart`) и отдаются с `Content-Length` и поддержкой HTTP
   `Range`; файлы старше 30 минут автоматически удаляются.

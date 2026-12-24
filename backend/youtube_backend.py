@@ -165,6 +165,10 @@ def format_subscribers(count):
     return "{0} подписчиков".format(count)
 
 
+def format_video_count(count):
+    return "{0} видео".format(int(count or 0))
+
+
 def get_channel_info(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid channel url")
@@ -180,6 +184,13 @@ def get_channel_info(url):
                 thumbnail = candidate
                 break
     followers = info.get("channel_follower_count") or info.get("follower_count") or 0
+    video_count = 0
+    try:
+        with yt_dlp.YoutubeDL(_options(extract_flat=True)) as videos_ydl:
+            videos_info = videos_ydl.extract_info(channel_videos_url(url), download=False)
+        video_count = videos_info.get("playlist_count") or len(videos_info.get("entries") or []) or 0
+    except Exception:
+        video_count = 0
     return {
         "id": info.get("channel_id") or info.get("id") or "",
         "title": info.get("title") or info.get("channel") or info.get("uploader") or "",
@@ -188,6 +199,9 @@ def get_channel_info(url):
         "followers": followers,
         "subscriber_count": format_subscribers(followers),
         "thumbnail": thumbnail,
+        "avatar": thumbnail,
+        "video_count": format_video_count(video_count),
+        "playlist_count": video_count,
     }
 
 

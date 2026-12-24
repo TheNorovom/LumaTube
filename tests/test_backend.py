@@ -2,6 +2,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -170,6 +171,27 @@ class FormatSelectionTests(unittest.TestCase):
     def test_entry_mapping_falls_back_to_entry_thumbnail_without_id(self):
         video = youtube_backend._entry_to_video({"title": "T", "thumbnail": "http://fallback"})
         self.assertEqual(video["thumbnail"], "http://fallback")
+
+
+class YtdlpCommandTests(unittest.TestCase):
+    def test_yt_dlp_mux_command_uses_quality_and_faststart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "cache.mp4"
+
+            def fake_run(command, stdout=None, stderr=None):
+                index = command.index("-o")
+                Path(command[index + 1]).write_bytes(b"MP4")
+                return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
+
+            with mock.patch.object(backend_server.subprocess, "run", side_effect=fake_run) as run:
+                backend_server.yt_dlp_mux_to_file("http://watch/1", "720", output)
+            command = run.call_args[0][0]
+            selector = command[command.index("-f") + 1]
+            self.assertIn("height<=720", selector)
+            self.assertIn("fps<=30", selector)
+            self.assertIn("--merge-output-format", command)
+            self.assertIn("ffmpeg:-movflags +faststart", command)
+            self.assertTrue(output.exists())
 
 
 class UpstreamHandler(BaseHTTPRequestHandler):
@@ -402,13 +424,13 @@ class BackendServerTests(unittest.TestCase):
 
     def test_thumbnail_square_crop(self):
         path = "/api/thumb?url=" + self.upstream_base + "/thumb&square=1&token=" + self.token
-        with mock.patch.object(backend_server, "crop_thumbnail_square", return_value=b"SQUARE"):
+        with mock.patch.object(backend_server, "resize_thumbnail_square", return_value=b"SQUARE"):
             with self._get(path) as response:
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.headers.get("Content-Type"), "image/jpeg")
                 self.assertEqual(response.headers.get("Content-Length"), str(len(b"SQUARE")))
                 self.assertEqual(response.read(), b"SQUARE")
-        with mock.patch.object(backend_server, "crop_thumbnail_square", return_value=None):
+        with mock.patch.object(backend_server, "resize_thumbnail_square", return_value=None):
             with self._get(path) as response:
                 self.assertEqual(response.read(), b"JPEGDATA")
 
@@ -442,8 +464,8 @@ class BackendServerTests(unittest.TestCase):
         }
         calls = []
 
-        def fake_mux(video_url, video_headers, audio_url, audio_headers, output_path):
-            calls.append(output_path)
+        def fake_mux(watch_url, quality, output_path):
+            calls.append((watch_url, quality))
             Path(output_path).write_bytes(b"MUXDATA")
 
         try:
@@ -454,7 +476,7 @@ class BackendServerTests(unittest.TestCase):
                 old_time = time.time() - 3600
                 os.utime(old_file, (old_time, old_time))
                 with mock.patch.object(backend_server, "CACHE_DIR", cache_dir), \
-                        mock.patch.object(backend_server, "mux_mp4_to_file", side_effect=fake_mux):
+                        mock.patch.object(backend_server, "yt_dlp_mux_to_file", side_effect=fake_mux):
                     path = "/api/stream?url=http://watch/1&quality=720&token=" + self.token
                     with self._get(path) as response:
                         self.assertEqual(response.status, 200)
@@ -479,7 +501,7 @@ class BackendServerTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 with mock.patch.object(backend_server, "CACHE_DIR", Path(tmp)), \
-                        mock.patch.object(backend_server, "mux_mp4_to_file",
+                        mock.patch.object(backend_server, "yt_dlp_mux_to_file",
                                           side_effect=youtube_backend.BackendError("bad stream")):
                     path = "/api/stream?url=http://watch/2&quality=720&token=" + self.token
                     with self.assertRaises(urllib.error.HTTPError) as ctx:

@@ -173,6 +173,10 @@ namespace YouTubeClient.Services
         private ChannelItem CreateChannelItem(JsonObject obj)
         {
             string thumbnail = obj.GetNamedString("thumbnail", string.Empty);
+            if (string.IsNullOrEmpty(thumbnail))
+            {
+                thumbnail = obj.GetNamedString("avatar", string.Empty);
+            }
             string description = obj.GetNamedString("description", string.Empty);
             string title = obj.GetNamedString("title", string.Empty);
             return new ChannelItem
@@ -185,6 +189,7 @@ namespace YouTubeClient.Services
                 ThumbnailUrl = thumbnail,
                 Followers = (long)obj.GetNamedNumber("followers", 0),
                 SubscriberCount = obj.GetNamedString("subscriber_count", string.Empty),
+                VideoCount = obj.GetNamedString("video_count", string.Empty),
                 Cover = string.IsNullOrEmpty(thumbnail)
                     ? null
                     : new BitmapImage(GetThumbnailUri(thumbnail))

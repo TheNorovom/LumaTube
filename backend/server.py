@@ -52,53 +52,46 @@ CACHE_DIR = Path("/tmp/lumia-yt-cache")
 CACHE_MAX_AGE = 30 * 60
 
 
-def mux_mp4_to_file(video_url, video_headers, audio_url, audio_headers, output_path):
-    """Mux separate streams into a faststart MP4 file without re-encoding."""
+def yt_dlp_mux_to_file(watch_url, quality, output_path):
+    """Download and mux a Lumia-compatible MP4 with yt-dlp into a cache file."""
+    height = str(int(quality)) if quality else "720"
+    selector = (
+        "bestvideo[vcodec^=avc1][height<={0}][fps<=30]+bestaudio[acodec^=mp4a]"
+        "/bestvideo[vcodec^=avc1][height<={0}]+bestaudio[acodec^=mp4a]"
+        "/best[ext=mp4][height<={0}]"
+    ).format(height)
     command = [
-        "ffmpeg",
-        "-loglevel",
-        "error",
-        "-headers",
-        headers_to_string(video_headers),
-        "-i",
-        video_url,
-        "-headers",
-        headers_to_string(audio_headers),
-        "-i",
-        audio_url,
-        "-c:v",
-        "copy",
-        "-c:a",
-        "copy",
-        "-movflags",
-        "+faststart",
+        "yt-dlp",
+        "--no-playlist",
+        "--no-warnings",
+        "-f",
+        selector,
+        "--merge-output-format",
+        "mp4",
+        "--postprocessor-args",
+        "ffmpeg:-movflags +faststart",
+        "-o",
         str(output_path),
+        watch_url,
     ]
-    with open(output_path, "wb") as output:
-        result = subprocess.run(command, stdout=output, stderr=subprocess.PIPE)
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode != 0:
         error = result.stderr.decode("utf-8", errors="replace").strip()
-        raise BackendError("ffmpeg: " + (error or "muxing failed"))
+        raise BackendError("yt-dlp: " + (error or "muxing failed"))
     if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
         try:
             os.remove(output_path)
         except OSError:
             pass
-        raise BackendError("ffmpeg: empty output file")
+        raise BackendError("yt-dlp: empty output file")
 
 
-def crop_thumbnail_square(data):
-    """Center-crop a thumbnail to a square; fall back to the original bytes."""
+def resize_thumbnail_square(data):
+    """Resize a thumbnail to an exact 176x176 square; fall back to original bytes."""
     try:
         from PIL import Image
         image = Image.open(io.BytesIO(data))
-        width, height = image.size
-        side = int(height * 9 / 16)
-        if side <= 0 or side > width or side > height:
-            side = min(width, height)
-        left = (width - side) // 2
-        top = (height - side) // 2
-        image = image.crop((left, top, left + side, top + side))
+        image = image.resize((176, 176))
         output = io.BytesIO()
         image.save(output, format="JPEG")
         return output.getvalue()
@@ -109,7 +102,7 @@ def crop_thumbnail_square(data):
             [
                 "ffmpeg", "-loglevel", "error",
                 "-i", "pipe:0",
-                "-vf", "crop=ih*9/16:ih*9/16",
+                "-vf", "scale=176:176",
                 "-f", "image2",
                 "-vcodec", "mjpeg",
                 "pipe:1",
@@ -327,7 +320,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         data = upstream.read()
         upstream.close()
         if square == "1":
-            cropped = crop_thumbnail_square(data)
+            cropped = resize_thumbnail_square(data)
             if cropped:
                 data = cropped
                 content_type = "image/jpeg"
@@ -378,13 +371,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             if output.exists() and time.time() - output.stat().st_mtime < CACHE_MAX_AGE:
                 return output
             temporary = output.with_suffix(".part")
-            mux_mp4_to_file(
-                stream["video_url"],
-                stream.get("video_headers") or {},
-                stream["audio_url"],
-                stream.get("audio_headers") or {},
-                temporary,
-            )
+            yt_dlp_mux_to_file(url, quality or "720", temporary)
             temporary.rename(output)
             if not output.exists() or output.stat().st_size == 0:
                 raise BackendError("ffmpeg: empty output file")

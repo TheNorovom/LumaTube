@@ -73,9 +73,21 @@ namespace YouTubeClient
                 DescriptionText.Text = _info.Description ?? string.Empty;
                 RelatedList.ItemsSource = _info.Related;
                 CommentsList.ItemsSource = _info.Comments;
-                if (_videoItem.Cover != null)
+                if (!string.IsNullOrEmpty(_info.ChannelUrl))
                 {
-                    ChannelAvatar.Source = _videoItem.Cover;
+                    try
+                    {
+                        var channelInfo = await _api.GetChannelInfoAsync(_info.ChannelUrl);
+                        ChannelText.Text = channelInfo.Title;
+                        if (!string.IsNullOrEmpty(channelInfo.ThumbnailUrl))
+                        {
+                            ChannelAvatar.Source = new BitmapImage(
+                                _api.GetThumbnailUri(channelInfo.ThumbnailUrl));
+                        }
+                    }
+                    catch
+                    {
+                    }
                 }
             }
             catch
@@ -145,14 +157,12 @@ namespace YouTubeClient
             if (_fullScreen)
             {
                 PlayerRow.Height = new GridLength(1, GridUnitType.Star);
-                InfoHeader.Visibility = Visibility.Collapsed;
-                InfoPivot.Visibility = Visibility.Collapsed;
+                InfoScroll.Visibility = Visibility.Collapsed;
             }
             else
             {
                 PlayerRow.Height = new GridLength(220);
-                InfoHeader.Visibility = Visibility.Visible;
-                InfoPivot.Visibility = Visibility.Visible;
+                InfoScroll.Visibility = Visibility.Visible;
             }
         }
 

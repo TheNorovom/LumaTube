@@ -30,6 +30,9 @@
           <TextBlock x:Name="ChannelFollowers"
                      Foreground="#FFB0B0B0"
                      FontSize="13" />
+          <TextBlock x:Name="ChannelVideoCount"
+                     Foreground="#FF808080"
+                     FontSize="12" />
           <TextBlock x:Name="ChannelDescription"
                      Foreground="#FF808080"
                      FontSize="12"
@@ -59,9 +62,9 @@
             </Grid.ColumnDefinitions>
             <Grid Width="88" Height="88" Background="#FF000000">
               <Image Source="{Binding Cover}"
-                     Stretch="UniformToFill"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center" />
+                     Width="88"
+                     Height="88"
+                     Stretch="Fill" />
               <Border HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
                       Background="#CC000000">

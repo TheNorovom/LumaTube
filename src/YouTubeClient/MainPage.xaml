@@ -79,9 +79,9 @@
             </Grid.ColumnDefinitions>
             <Grid Width="88" Height="88" Background="#FF000000">
               <Image Source="{Binding Cover}"
-                     Stretch="UniformToFill"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center" />
+                     Width="88"
+                     Height="88"
+                     Stretch="Fill" />
               <Border HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
                       Background="#CC000000">
@@ -107,23 +107,24 @@
       </ListView.ItemTemplate>
     </ListView>
 
-    <Button Grid.Row="2"
-            Canvas.ZIndex="10"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Bottom"
-            Margin="0,0,8,8"
-            Width="36"
-            Height="36"
-            FontSize="16"
-            Padding="0"
-            Click="OnSettingsClick">
-      <SymbolIcon Symbol="Setting" />
-    </Button>
-
-    <TextBlock x:Name="StatusText"
-               Grid.Row="3"
-               Foreground="#FFB0B0B0"
-               FontSize="13"
-               TextWrapping="Wrap" />
+    <Grid Grid.Row="3">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="StatusText"
+                 Foreground="#FFB0B0B0"
+                 FontSize="13"
+                 TextWrapping="Wrap" />
+      <Button Grid.Column="1"
+              Width="28"
+              Height="28"
+              FontSize="16"
+              Padding="0"
+              VerticalAlignment="Center"
+              Click="OnSettingsClick">
+        <SymbolIcon Symbol="Setting" />
+      </Button>
+    </Grid>
   </Grid>
 </Page>
