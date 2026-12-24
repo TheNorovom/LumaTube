@@ -55,7 +55,7 @@ class ProjectTests(unittest.TestCase):
         identity = self.manifest.find("m:Identity", MANIFEST_NS)
         self.assertEqual(phone_identity.attrib["PhoneProductId"], identity.attrib["Name"])
         directives = ET.parse(ROOT / "src/YouTubeClient/Properties/Default.rd.xml").getroot()
-        self.assertEqual(directives.tag, "{http://schemas.microsoft.com/netfx/2013/01/metadata}Directions")
+        self.assertEqual(directives.tag, "{http://schemas.microsoft.com/netfx/2013/01/metadata}Directives")
 
     def test_splash_screen_is_inside_visual_elements(self):
         visual_elements = self.manifest.find(".//uap:VisualElements", UAP_NS)
