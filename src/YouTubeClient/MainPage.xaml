@@ -41,13 +41,15 @@
           <StackPanel Margin="0,4">
             <Grid>
               <Image Source="{Binding Cover}" Height="140" Stretch="UniformToFill" />
-              <TextBlock Text="{Binding Duration}"
-                         HorizontalAlignment="Right"
-                         VerticalAlignment="Bottom"
-                         Margin="4"
-                         Background="#80000000"
-                         Foreground="White"
-                         FontSize="12" />
+              <Border HorizontalAlignment="Right"
+                      VerticalAlignment="Bottom"
+                      Margin="4"
+                      Background="#80000000">
+                <TextBlock Text="{Binding Duration}"
+                           Foreground="White"
+                           FontSize="12"
+                           Margin="4,2" />
+              </Border>
             </Grid>
             <TextBlock Text="{Binding Title}" Foreground="White" FontSize="18" TextWrapping="Wrap" Margin="0,4,0,0" />
             <TextBlock Text="{Binding Channel}" Foreground="#FFB0B0B0" FontSize="14" />
