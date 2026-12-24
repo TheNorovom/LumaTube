@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Path
+    [string]$Path,
+    [switch]$FrameworkPackage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,14 +36,21 @@ try {
 
     $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
     $namespaceManager.AddNamespace('m', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
-    $family = $xml.SelectSingleNode('/m:Package/m:Dependencies/m:TargetDeviceFamily', $namespaceManager)
-
-    if ($null -eq $family) {
-        throw 'TargetDeviceFamily is missing'
+    $identity = $xml.SelectSingleNode('/m:Package/m:Identity', $namespaceManager)
+    if ($null -eq $identity -or $identity.GetAttribute('ProcessorArchitecture') -ne 'arm') {
+        throw 'APPX is not ARM architecture'
     }
 
-    if ($family.GetAttribute('Name') -ne 'Windows.Mobile' -or $family.GetAttribute('MinVersion') -ne '10.0.15063.0') {
-        throw 'APPX does not target Windows.Mobile 10.0.15063.0'
+    if (-not $FrameworkPackage) {
+        $family = $xml.SelectSingleNode('/m:Package/m:Dependencies/m:TargetDeviceFamily', $namespaceManager)
+
+        if ($null -eq $family) {
+            throw 'TargetDeviceFamily is missing'
+        }
+
+        if ($family.GetAttribute('Name') -ne 'Windows.Mobile' -or $family.GetAttribute('MinVersion') -ne '10.0.15063.0') {
+            throw 'APPX does not target Windows.Mobile 10.0.15063.0'
+        }
     }
 
     Write-Output "APPX verified: $Path"

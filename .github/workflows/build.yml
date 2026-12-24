@@ -81,7 +81,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
             & $msbuild 'YouTubeClient.sln' /t:Rebuild /p:Configuration=$configuration /p:Platform=ARM /p:AppxPackage=true /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideLoadOnly /p:GenerateAppxPackageOnBuild=true /p:UseDotNetNativeToolchain=true "/p:AppxPackageDir=$packageDir" /p:AppxPackageSigningEnabled=true "/p:PackageCertificateKeyFile=$env:AppxCertPath" "/p:PackageCertificatePassword=$env:AppxCertPassword" "/p:PackageCertificateThumbprint=$env:AppxCertThumbprint"
             if ($LASTEXITCODE -ne 0) { throw "MSBuild $configuration ARM failed with $LASTEXITCODE" }
-            $appx = Get-ChildItem $packageDir -Filter '*.appx' -Recurse | Select-Object -First 1
+            $appx = Get-ChildItem $packageDir -Filter 'YouTubeClient_*.appx' -Recurse | Select-Object -First 1
             if ($null -eq $appx) { throw "APPX was not produced for $configuration" }
             & 'scripts/verify_appx.ps1' $appx.FullName
           }
@@ -93,7 +93,17 @@ jobs:
           foreach ($configuration in @('Debug', 'Release')) {
             $destination = Join-Path $env:GITHUB_WORKSPACE "artifacts/$configuration"
             New-Item -ItemType Directory -Force -Path $destination | Out-Null
-            Get-ChildItem (Join-Path $env:RUNNER_TEMP "appx/$configuration") -Filter '*.appx' -Recurse | Copy-Item -Destination $destination
+            $packageRoot = Get-ChildItem (Join-Path $env:RUNNER_TEMP "appx/$configuration") -Directory | Select-Object -First 1
+            $appx = Get-ChildItem $packageRoot.FullName -Filter 'YouTubeClient_*.appx' -Recurse | Select-Object -First 1
+            if ($null -eq $appx) { throw "Main APPX was not found for $configuration" }
+            Copy-Item $appx.FullName $destination
+            $dependencies = Join-Path $appx.DirectoryName 'Dependencies\arm'
+            if (Test-Path $dependencies) {
+              $dependencyDestination = Join-Path $destination 'Dependencies/ARM'
+              New-Item -ItemType Directory -Force -Path $dependencyDestination | Out-Null
+              Copy-Item (Join-Path $dependencies '*.appx') $dependencyDestination
+              Get-ChildItem $dependencyDestination -Filter '*.appx' | ForEach-Object { & 'scripts/verify_appx.ps1' -Path $_.FullName -FrameworkPackage }
+            }
             Copy-Item (Join-Path $env:RUNNER_TEMP 'YouTubeClientCI.cer') (Join-Path $destination 'YouTubeClientCI.cer')
           }
 

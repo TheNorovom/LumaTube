@@ -51,7 +51,7 @@ Workflow запускается при push в `main`, pull request и вруч�
 6. проверяет наличие `AppxManifest.xml` и `AppxSignature.p7x` и целевую семейство `Windows.Mobile 15063`;
 7. публикует artifacts `youtube-client-arm-debug` и `youtube-client-arm-release`.
 
-Artifact содержит `.appx` и соответствующий открытый `.cer`. Self-signed сертификат CI не заменяет Store-подпись и меняется при каждом запуске.
+Artifact содержит основной `.appx`, соответствующий открытый `.cer` и ARM framework-зависимости в `Dependencies/ARM`. Self-signed сертификат CI не заменяет Store-подпись и меняется при каждом запуске.
 
 ## Локальные зависимости
 
@@ -64,10 +64,10 @@ Artifact содержит `.appx` и соответствующий открыт
 
 ## Установка на Lumia 640 XL
 
-1. Скачать ARM Release APPX и `.cer` из artifact последнего успешного workflow.
+1. Скачать ARM Release APPX, `.cer` и папку `Dependencies/ARM` из artifact последнего успешного workflow.
 2. Установить `.cer` в доверенные корневые сертификаты устройства и включить developer sideloading. Конкретные шаги зависят от разблокировки Windows 10 Mobile 1703 на устройстве.
-3. Установить APPX через проводник или `WinAppDeployCmd` из комплекта Windows Application Deployment.
-4. Проверить, что устройство имеет Windows 10 Mobile build 15063 и ARM32. x86/x64 APPX для Lumia не подходят.
+3. Если framework-пакеты ещё не установлены, сначала установить `.appx` из `Dependencies/ARM`, затем основной APPX через проводник или `WinAppDeployCmd`.
+4. Проверить, что устройство имеет Windows 10 Mobile build 15063 и ARM32. x86/x64/ARM64 APPX для Lumia не подходят.
 
 Без доверенного сертификата и developer unlock установка self-signed APPX невозможна. Фактическая установка на Lumia пока не проверена.
 
