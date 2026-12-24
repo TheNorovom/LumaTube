@@ -63,4 +63,10 @@ namespace YouTubeClient.Models
             values[LowDataKey] = LowDataMode;
         }
     }
+
+    public sealed class AccountStatus
+    {
+        public bool Authenticated { get; set; }
+        public string CookiesPath { get; set; }
+    }
 }

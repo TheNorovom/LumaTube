@@ -79,6 +79,7 @@ namespace YouTubeClient.Services
                 ChannelUrl = root.GetNamedString("channel_url", string.Empty),
                 ChannelThumbnail = channelAvatar,
                 ChannelAvatar = channelAvatar,
+                SubscriberCount = root.GetNamedString("subscriber_count", string.Empty),
                 ViewCount = (long)root.GetNamedNumber("view_count", 0),
                 LikeCount = (long)root.GetNamedNumber("like_count", 0),
                 UploadDate = root.GetNamedString("upload_date", string.Empty),
@@ -129,6 +130,24 @@ namespace YouTubeClient.Services
             return await _transport.GetStringAsync("/api/status");
         }
 
+        public async Task<AccountStatus> GetAccountStatusAsync()
+        {
+            string json = await _transport.GetStringAsync("/api/account/status");
+            return ParseAccountStatus(json);
+        }
+
+        public async Task<AccountStatus> SaveCookiesAsync(string cookies)
+        {
+            string json = await _transport.PostStringAsync("/api/account/cookies", cookies);
+            return ParseAccountStatus(json);
+        }
+
+        public async Task<AccountStatus> DeleteCookiesAsync()
+        {
+            string json = await _transport.DeleteAsync("/api/account/cookies");
+            return ParseAccountStatus(json);
+        }
+
         public Uri GetThumbnailUri(string thumbnailUrl, bool square = false)
         {
             if (string.IsNullOrEmpty(thumbnailUrl))
@@ -159,6 +178,16 @@ namespace YouTubeClient.Services
                 uri += "&quality=" + Uri.EscapeDataString(quality);
             }
             return new Uri(uri);
+        }
+
+        private AccountStatus ParseAccountStatus(string json)
+        {
+            var root = JsonObject.Parse(json);
+            return new AccountStatus
+            {
+                Authenticated = root.GetNamedBoolean("authenticated", false),
+                CookiesPath = root.GetNamedString("cookies_path", string.Empty)
+            };
         }
 
         private SearchPage<VideoItem> ParseVideos(string json)

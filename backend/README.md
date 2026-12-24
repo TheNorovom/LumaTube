@@ -25,6 +25,16 @@ python3 server.py --host 0.0.0.0 --port 8080
 Для запуска после перезагрузки оформите systemd-юнит или используйте ваш текущий
 способ запуска служб.
 
+## Аккаунт YouTube и cookies.txt
+
+Для персональной ленты рекомендаций экспортируйте `cookies.txt` из браузера на ПК
+и скопируйте файл на сервер в `~/.config/lumia-youtube/cookies.txt` с правами
+`0600`, либо отправьте содержимое через `POST /api/account/cookies` из настроек
+приложения. Файл автоматически передаётся всем вызовам `yt-dlp` и CLI mux через
+`cookiefile` / `--cookies`. Содержимое cookies не печатается в логи и не должно
+попадать в Git. `GET /api/account/status` возвращает только статус и путь файла,
+`DELETE /api/account/cookies` выполняет выход.
+
 ## API
 
 Все эндпоинты, кроме `/api/health`, требуют токен: заголовок `X-Api-Token`
@@ -33,6 +43,9 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 - `GET /api/health` — проверка доступности без токена.
 - `GET /api/status` — проверка токена (`X-Api-Token`).
+- `GET /api/account/status` — статус авторизации через cookies.txt;
+- `POST /api/account/cookies` — сохранить содержимое cookies.txt (тело запроса);
+- `DELETE /api/account/cookies` — удалить cookies.txt и завершить авторизацию;
 - `GET /api/recommendations?offset=0&limit=15` — стартовая лента рекомендаций
   с пагинацией и кэшем на 5 минут;
 - `GET /api/search?q=...&type=video|channel&offset=0&limit=15` — поиск видео

@@ -18,11 +18,30 @@ namespace YouTubeClient.Networking
 
         public TimeSpan Timeout { get; set; }
 
-        public async Task<string> GetStringAsync(string pathAndQuery)
+        public Task<string> GetStringAsync(string pathAndQuery)
+        {
+            return SendAsync(HttpMethod.Get, pathAndQuery, null);
+        }
+
+        public Task<string> PostStringAsync(string pathAndQuery, string content)
+        {
+            return SendAsync(HttpMethod.Post, pathAndQuery, content);
+        }
+
+        public Task<string> DeleteAsync(string pathAndQuery)
+        {
+            return SendAsync(HttpMethod.Delete, pathAndQuery, null);
+        }
+
+        private async Task<string> SendAsync(HttpMethod method, string pathAndQuery, string content)
         {
             var uri = new Uri(_settings.BaseAddress + pathAndQuery);
-            var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            var request = new HttpRequestMessage(method, uri);
             request.Headers.Add("X-Api-Token", _settings.Token ?? string.Empty);
+            if (content != null)
+            {
+                request.Content = new HttpStringContent(content);
+            }
             var responseTask = _client.SendRequestAsync(request).AsTask();
             var completed = await Task.WhenAny(responseTask, Task.Delay(Timeout));
             if (completed != responseTask)

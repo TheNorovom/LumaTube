@@ -30,7 +30,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 from youtube_backend import (
+    COOKIES_PATH,
     BackendError,
+    cookies_cli_args,
+    cookies_file_exists,
     get_channel_videos,
     get_channel_info,
     get_comments,
@@ -71,7 +74,10 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
         "--no-warnings",
     ]
     command.extend(js_runtime_cli_args())
+    command.extend(cookies_cli_args(COOKIES_PATH))
     command.extend([
+        "-S",
+        "vcodec:h264,res:{0},fps:30,acodec:m4a".format(height),
         "-f",
         selector,
         "--merge-output-format",
@@ -155,6 +161,7 @@ class BackendServer(ThreadingHTTPServer):
         self._cache_lock = threading.Lock()
         self._mux_locks_lock = threading.Lock()
         self._stream_locks_lock = threading.Lock()
+        self._account_lock = threading.Lock()
 
     def get_mux_lock(self, key):
         with self._mux_locks_lock:
@@ -299,6 +306,11 @@ class RequestHandler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/api/status":
                 self._send_json(200, {"ok": True, "service": "lumia-youtube-backend"})
+            elif parsed.path == "/api/account/status":
+                self._send_json(200, {
+                    "authenticated": cookies_file_exists(COOKIES_PATH),
+                    "cookies_path": str(COOKIES_PATH),
+                })
             elif parsed.path == "/api/recommendations":
                 offset, limit = self._paging(query)
                 payload = self.server.paged(
@@ -361,6 +373,65 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._send_json(502, {"error": str(exc)})
         except (ValueError, KeyError) as exc:
             self._send_json(400, {"error": str(exc)})
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/account/cookies":
+            self._send_json(404, {"error": "not found"})
+            return
+        if not self._authorized(parse_qs(parsed.query)):
+            self._send_json(401, {"error": "invalid token"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_json(400, {"error": "invalid content length"})
+            return
+        if length <= 0 or length > 1024 * 1024:
+            self._send_json(400, {"error": "invalid cookies size"})
+            return
+        data = self.rfile.read(length)
+        if not data.strip():
+            self._send_json(400, {"error": "empty cookies"})
+            return
+        temporary = COOKIES_PATH.with_name(COOKIES_PATH.name + ".tmp")
+        try:
+            with self.server._account_lock:
+                COOKIES_PATH.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    temporary.write_bytes(data)
+                    temporary.chmod(0o600)
+                    temporary.replace(COOKIES_PATH)
+                finally:
+                    if temporary.exists():
+                        temporary.unlink()
+            self._send_json(200, {
+                "authenticated": True,
+                "cookies_path": str(COOKIES_PATH),
+            })
+        except OSError:
+            self._send_json(500, {"error": "could not save cookies"})
+
+    def do_DELETE(self):
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/account/cookies":
+            self._send_json(404, {"error": "not found"})
+            return
+        if not self._authorized(parse_qs(parsed.query)):
+            self._send_json(401, {"error": "invalid token"})
+            return
+        try:
+            with self.server._account_lock:
+                try:
+                    COOKIES_PATH.unlink()
+                except FileNotFoundError:
+                    pass
+            self._send_json(200, {
+                "authenticated": False,
+                "cookies_path": str(COOKIES_PATH),
+            })
+        except OSError:
+            self._send_json(500, {"error": "could not remove cookies"})
 
     def _open_upstream(self, url, headers):
         request = urlrequest.Request(url, headers=headers)

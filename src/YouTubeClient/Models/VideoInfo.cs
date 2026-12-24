@@ -17,6 +17,7 @@ namespace YouTubeClient.Models
         public string ChannelUrl { get; set; }
         public string ChannelThumbnail { get; set; }
         public string ChannelAvatar { get; set; }
+        public string SubscriberCount { get; set; }
         public long ViewCount { get; set; }
         public long LikeCount { get; set; }
         public string UploadDate { get; set; }

@@ -147,6 +147,7 @@ namespace YouTubeClient
                 StatsText.Text = _info.ViewCount + " просмотров"
                     + (string.IsNullOrEmpty(_info.UploadDate) ? string.Empty : " · " + _info.UploadDate);
                 ChannelText.Text = _info.Channel;
+                ChannelSubscribers.Text = _info.SubscriberCount ?? string.Empty;
                 DescriptionText.Text = _info.Description ?? string.Empty;
                 RelatedList.ItemsSource = _info.Related;
                 CommentsList.ItemsSource = _info.Comments;
@@ -210,7 +211,7 @@ namespace YouTubeClient
             _pendingPosition = Player.Position;
             Player.Stop();
             Player.Source = null;
-            StatusText.Text = "Загрузка " + quality + "p…";
+            StatusText.Text = "Подготовка " + quality + "p…";
             Player.Source = _api.GetPlaybackUri(_videoItem.Url, quality);
             Player.Play();
         }

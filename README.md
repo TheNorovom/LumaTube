@@ -1,6 +1,6 @@
 # LumaTube
 
-Версия пакета: **1.2.0.0**.
+Версия пакета: **1.3.0.0**.
 
 Нативный UWP-клиент YouTube для Microsoft Lumia 640 XL, Windows 10 Mobile 1703 (build 15063), ARMv7. Веб-просмотр, Electron и React Native не используются.
 
@@ -93,6 +93,10 @@ Backend написан на стандартной библиотеке Python �
 
 Для безопасности запускайте backend внутри домашней локальной сети или через личный VPN (например, WireGuard), чтобы посторонние не нагружали сервер через `yt-dlp`.
 
+### Аккаунт YouTube и cookies.txt
+
+Для персональной ленты рекомендаций экспортируйте `cookies.txt` из браузера на ПК и скопируйте файл на сервер в `~/.config/lumia-youtube/cookies.txt` с правами `0600`, либо вставьте его содержимое в настройках приложения. Файл автоматически передаётся в `yt-dlp`; его содержимое не выводится в логи и не добавляется в репозиторий. Статус аккаунта доступен через `GET /api/account/status`, сохранение — через `POST /api/account/cookies`, выход — через `DELETE /api/account/cookies`.
+
 Основные эндпоинты (токен через `X-Api-Token` или `?token=`):
 
 - `GET /api/recommendations?offset=0&limit=15` — стартовая лента рекомендаций;
@@ -100,6 +104,9 @@ Backend написан на стандартной библиотеке Python �
 - `GET /api/channel?url=...&offset=0&limit=15` — видео канала с пагинацией;
 - `GET /api/channel/info?url=...` — название, аватар, подписчики и количество видео канала;
 - `GET /api/info?url=...` — метаданные ролика, аватар канала, похожие видео и комментарии;
+- `GET /api/account/status` — статус авторизации через `cookies.txt`;
+- `POST /api/account/cookies` — сохранить cookies.txt на сервере;
+- `DELETE /api/account/cookies` — завершить авторизацию;
 - `GET /api/stream?url=...&quality=240|360|480|720&token=...` — MP4 H.264+AAC с `Range`;
 - `GET /api/thumb?url=...&size=low&square=1&token=...` — обложки; `square=1`
   масштабирует превью до точного квадрата 176×176;

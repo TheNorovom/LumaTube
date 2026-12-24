@@ -44,10 +44,12 @@ class FormatSelectionTests(unittest.TestCase):
     def setUp(self):
         youtube_backend._VIDEO_INFO_CACHE.clear()
         youtube_backend._VIDEO_INFO_LOCKS.clear()
+        youtube_backend._CHANNEL_INFO_CACHE.clear()
 
     def tearDown(self):
         youtube_backend._VIDEO_INFO_CACHE.clear()
         youtube_backend._VIDEO_INFO_LOCKS.clear()
+        youtube_backend._CHANNEL_INFO_CACHE.clear()
 
     def test_combined_selection_prefers_max_height(self):
         stream = youtube_backend.select_stream_format(sample_formats(), max_height=720)
@@ -171,6 +173,53 @@ class FormatSelectionTests(unittest.TestCase):
             youtube_backend._best_thumbnail(entry),
             "https://yt3.ggpht.com/last.jpg",
         )
+
+    def test_cookiefile_options_and_cli_args(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cookies.txt"
+            path.write_bytes(b"test-only-cookie-data")
+            with mock.patch.object(youtube_backend, "COOKIES_PATH", path):
+                options = youtube_backend._options()
+                args = youtube_backend.cookies_cli_args()
+            self.assertEqual(options["cookiefile"], str(path))
+            self.assertEqual(args, ["--cookies", str(path)])
+            path.write_bytes(b"")
+            with mock.patch.object(youtube_backend, "COOKIES_PATH", path):
+                options = youtube_backend._options()
+                args = youtube_backend.cookies_cli_args()
+            self.assertNotIn("cookiefile", options)
+            self.assertEqual(args, [])
+
+    def test_recommendations_use_youtube_home_with_cookies(self):
+        targets = []
+        options_seen = []
+
+        class FakeYdl:
+            def __init__(self, options):
+                options_seen.append(options)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                targets.append(url)
+                return {"entries": [{"id": "v1", "title": "Video", "url": "http://watch/v1"}]}
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cookies.txt"
+            path.write_bytes(b"test-only-cookie-data")
+            with mock.patch.object(youtube_backend, "COOKIES_PATH", path), \
+                    mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+                videos = youtube_backend.get_recommendations(15)
+        self.assertEqual(targets, ["https://www.youtube.com/"])
+        self.assertEqual(options_seen[0]["cookiefile"], str(path))
+        self.assertEqual(options_seen[0]["extract_flat"], "in_playlist")
+        self.assertEqual(videos[0]["id"], "v1")
 
     def test_format_subscribers(self):
         self.assertEqual(youtube_backend.format_subscribers(1200000), "1.2M подписчиков")
@@ -299,6 +348,7 @@ class FormatSelectionTests(unittest.TestCase):
                     "id": "cached",
                     "title": "Cached video",
                     "channel_id": "UC123",
+                    "channel_follower_count": 125000,
                     "formats": sample_formats(),
                 }
 
@@ -312,6 +362,60 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertIs(first, second)
         self.assertEqual(first["channel_url"], "https://www.youtube.com/channel/UC123")
         self.assertEqual(stream["kind"], "direct")
+
+    def test_video_info_subscriber_count_from_metadata(self):
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                return {
+                    "id": "subscriber-video",
+                    "title": "Video",
+                    "channel_id": "UC123",
+                    "channel_follower_count": 125000,
+                    "formats": [],
+                }
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
+            info = youtube_backend.get_video_info("https://www.youtube.com/watch?v=subscriber-video")
+        self.assertEqual(info["subscriber_count"], "125K подписчиков")
+        self.assertEqual(info["channel_url"], "https://www.youtube.com/channel/UC123")
+
+    def test_video_info_subscriber_count_falls_back_to_channel_info(self):
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                return {
+                    "id": "fallback-subscriber",
+                    "title": "Video",
+                    "channel_id": "UC123",
+                    "formats": [],
+                }
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module), \
+                mock.patch.object(youtube_backend, "get_channel_info", return_value={"followers": 125000}) as channel_info:
+            info = youtube_backend.get_video_info("https://www.youtube.com/watch?v=fallback-subscriber")
+        self.assertEqual(info["subscriber_count"], "125K подписчиков")
+        channel_info.assert_called_once_with("https://www.youtube.com/channel/UC123")
 
     def test_js_runtimes_prefer_node_and_quickjs_over_deno(self):
         paths = {"node": "/usr/bin/node", "qjs": "/usr/bin/qjs", "deno": "/usr/bin/deno"}
@@ -369,13 +473,16 @@ class YtdlpCommandTests(unittest.TestCase):
     def test_yt_dlp_mux_command_uses_quality_and_faststart(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "cache.mp4"
+            cookies = Path(tmp) / "cookies.txt"
+            cookies.write_bytes(b"test-only-cookie-data")
 
             def fake_run(command, stdout=None, stderr=None, env=None):
                 index = command.index("-o")
                 Path(command[index + 1]).write_bytes(b"MP4")
                 return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
 
-            with mock.patch.object(backend_server.subprocess, "run", side_effect=fake_run) as run:
+            with mock.patch.object(backend_server, "COOKIES_PATH", cookies), \
+                    mock.patch.object(backend_server.subprocess, "run", side_effect=fake_run) as run:
                 backend_server.yt_dlp_mux_to_file("http://watch/1", "720", output)
             command = run.call_args[0][0]
             selector = command[command.index("-f") + 1]
@@ -383,7 +490,13 @@ class YtdlpCommandTests(unittest.TestCase):
             self.assertIn("fps<=30", selector)
             self.assertIn("--merge-output-format", command)
             self.assertIn("ffmpeg:-movflags +faststart", command)
+            self.assertEqual(
+                command[command.index("-S") + 1],
+                "vcodec:h264,res:720,fps:30,acodec:m4a",
+            )
             self.assertNotIn("--extractor-args", command)
+            self.assertIn("--cookies", command)
+            self.assertEqual(command[command.index("--cookies") + 1], str(cookies))
             self.assertEqual(
                 run.call_args[1]["env"]["DENO_V8_FLAGS"],
                 "--max-old-space-size=512",
@@ -434,6 +547,14 @@ class VideoInfoCacheTests(unittest.TestCase):
 
 
 class ChannelMetadataTests(unittest.TestCase):
+    def setUp(self):
+        youtube_backend._CHANNEL_INFO_CACHE.clear()
+        youtube_backend._VIDEO_INFO_LOCKS.clear()
+
+    def tearDown(self):
+        youtube_backend._CHANNEL_INFO_CACHE.clear()
+        youtube_backend._VIDEO_INFO_LOCKS.clear()
+
     def test_channel_info_falls_back_to_root_avatar_and_formats_counters(self):
         root_calls = []
         options_seen = []
@@ -479,6 +600,17 @@ class ChannelMetadataTests(unittest.TestCase):
         self.assertEqual(info["video_count"], "340 видео")
         self.assertEqual(len(root_calls), 2)
         self.assertTrue(any(item.get("playlist_items") == "0" for item in options_seen))
+
+    def test_channel_info_uses_shared_cache(self):
+        with mock.patch.object(
+            youtube_backend,
+            "_get_channel_info_uncached",
+            return_value={"followers": 125000},
+        ) as fetch:
+            first = youtube_backend.get_channel_info("https://www.youtube.com/channel/UC123")
+            second = youtube_backend.get_channel_info("https://www.youtube.com/channel/UC123/videos")
+        self.assertEqual(fetch.call_count, 1)
+        self.assertIs(first, second)
 
     def test_comments_include_avatar_and_like_count(self):
         class FakeYdl:
@@ -614,6 +746,11 @@ class BackendServerTests(unittest.TestCase):
             request.add_header(name, value)
         return urllib.request.urlopen(request, timeout=10)
 
+    def _send(self, method, path, data=None):
+        request = urllib.request.Request(self.base + path, data=data, method=method)
+        request.add_header("X-Api-Token", self.token)
+        return urllib.request.urlopen(request, timeout=10)
+
     def test_info_endpoint_includes_metadata_related_and_comments(self):
         info = {
             "id": "v1", "title": "T", "channel": "C", "channel_url": "http://channel/1",
@@ -675,6 +812,27 @@ class BackendServerTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self._get("/api/status", token="wrong")
         self.assertEqual(ctx.exception.code, 401)
+
+    def test_account_cookies_status_save_and_delete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cookies.txt"
+            with mock.patch.object(backend_server, "COOKIES_PATH", path):
+                with self._get("/api/account/status?token=" + self.token) as response:
+                    payload = json.loads(response.read().decode())
+                self.assertFalse(payload["authenticated"])
+                body = b"# Netscape HTTP Cookie File\n# test-only\n"
+                with self._send("POST", "/api/account/cookies?token=" + self.token, body) as response:
+                    payload = json.loads(response.read().decode())
+                self.assertTrue(payload["authenticated"])
+                self.assertTrue(path.exists())
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                with self._get("/api/account/status?token=" + self.token) as response:
+                    payload = json.loads(response.read().decode())
+                self.assertTrue(payload["authenticated"])
+                with self._send("DELETE", "/api/account/cookies?token=" + self.token) as response:
+                    payload = json.loads(response.read().decode())
+                self.assertFalse(payload["authenticated"])
+                self.assertFalse(path.exists())
 
     def test_recommendations_pagination_and_cache(self):
         with self._get("/api/recommendations?offset=0&limit=2&token=" + self.token) as response:

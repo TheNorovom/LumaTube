@@ -7,6 +7,7 @@ unit-tested without the dependency installed.
 import shutil
 import threading
 import time
+from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 
@@ -18,6 +19,9 @@ VIDEO_INFO_CACHE_TTL = 15 * 60
 _VIDEO_INFO_CACHE = {}
 _VIDEO_INFO_CACHE_LOCK = threading.Lock()
 _VIDEO_INFO_LOCKS = {}
+_CHANNEL_INFO_CACHE = {}
+CHANNEL_INFO_CACHE_TTL = 300
+COOKIES_PATH = Path.home() / ".config" / "lumia-youtube" / "cookies.txt"
 
 
 def _ydl():
@@ -49,6 +53,19 @@ def js_runtime_cli_args():
     return args
 
 
+def cookies_file_exists(path=None):
+    path = path or COOKIES_PATH
+    try:
+        return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def cookies_cli_args(path=None):
+    path = path or COOKIES_PATH
+    return ["--cookies", str(path)] if cookies_file_exists(path) else []
+
+
 def _video_info_key(url):
     parsed = urlparse(url)
     video_id = parse_qs(parsed.query).get("v", [""])[0]
@@ -75,6 +92,8 @@ def _options(**extra):
     runtimes = _available_js_runtimes()
     if runtimes:
         options["js_runtimes"] = runtimes
+    if cookies_file_exists():
+        options["cookiefile"] = str(COOKIES_PATH)
     options.update(extra)
     return options
 
@@ -105,9 +124,9 @@ def _best_thumbnail(entry):
 
 def _channel_url(info):
     channel_id = info.get("channel_id") or ""
-    return info.get("channel_url") or info.get("uploader_url") or (
-        "https://www.youtube.com/channel/" + channel_id if channel_id else ""
-    )
+    if channel_id:
+        return "https://www.youtube.com/channel/" + channel_id
+    return info.get("channel_url") or info.get("uploader_url") or ""
 
 
 def _channel_avatar(info):
@@ -243,7 +262,14 @@ def get_channel_videos(url, limit=100):
 
 
 def get_recommendations(limit=100):
-    return search_videos("trending videos", limit)
+    if not cookies_file_exists():
+        return search_videos("trending videos", limit)
+    limit = max(1, min(int(limit), 60))
+    yt_dlp = _ydl()
+    with yt_dlp.YoutubeDL(_options(extract_flat="in_playlist")) as ydl:
+        info = ydl.extract_info("https://www.youtube.com/", download=False)
+    entries = _flatten_channel_entries(info.get("entries") or [])
+    return [_entry_to_video(entry) for entry in entries if entry][:limit]
 
 
 def get_video_info(url):
@@ -272,12 +298,22 @@ def get_video_info(url):
         video["like_count"] = info.get("like_count") or 0
         video["upload_date"] = info.get("upload_date") or ""
         video["formats"] = info.get("formats") or []
+        followers = info.get("channel_follower_count")
+        if followers is None:
+            followers = 0
+            if video["channel_url"]:
+                try:
+                    channel_info = get_channel_info(video["channel_url"])
+                    followers = channel_info.get("followers") or channel_info.get("channel_follower_count") or 0
+                except Exception:
+                    followers = 0
+        video["subscriber_count"] = _format_subscribers(followers)
         with _VIDEO_INFO_CACHE_LOCK:
             _VIDEO_INFO_CACHE[key] = (video, time.time() + VIDEO_INFO_CACHE_TTL)
         return video
 
 
-def format_subscribers(count):
+def _format_subscribers(count):
     count = int(count or 0)
 
     def compact(value):
@@ -291,11 +327,15 @@ def format_subscribers(count):
     return "{0} подписчиков".format(count)
 
 
+def format_subscribers(count):
+    return _format_subscribers(count)
+
+
 def format_video_count(count):
     return "{0} видео".format(int(count or 0))
 
 
-def get_channel_info(url):
+def _get_channel_info_uncached(url):
     if not url or not url.startswith("http"):
         raise BackendError("invalid channel url")
     base_url = channel_base_url(url)
@@ -339,12 +379,33 @@ def get_channel_info(url):
         "url": info.get("webpage_url") or info.get("channel_url") or base_url,
         "description": info.get("description") or videos_info.get("description") or "",
         "followers": followers,
-        "subscriber_count": format_subscribers(followers),
+        "subscriber_count": _format_subscribers(followers),
         "thumbnail": thumbnail,
         "avatar": thumbnail,
         "video_count": format_video_count(video_count),
         "playlist_count": video_count,
     }
+
+
+def get_channel_info(url):
+    if not url or not url.startswith("http"):
+        raise BackendError("invalid channel url")
+    key = "channel:" + channel_base_url(url)
+    now = time.time()
+    with _VIDEO_INFO_CACHE_LOCK:
+        entry = _CHANNEL_INFO_CACHE.get(key)
+        if entry and entry[1] > now:
+            return entry[0]
+    lock = _video_info_lock(key)
+    with lock:
+        with _VIDEO_INFO_CACHE_LOCK:
+            entry = _CHANNEL_INFO_CACHE.get(key)
+            if entry and entry[1] > time.time():
+                return entry[0]
+        info = _get_channel_info_uncached(url)
+        with _VIDEO_INFO_CACHE_LOCK:
+            _CHANNEL_INFO_CACHE[key] = (info, time.time() + CHANNEL_INFO_CACHE_TTL)
+        return info
 
 
 def get_related_videos(info, limit=10):
