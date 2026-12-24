@@ -53,6 +53,8 @@ SEARCH_PAGE_RESULTS = 60
 TOKEN_PATH = Path.home() / ".config" / "lumia-youtube" / "token.txt"
 CACHE_DIR = Path("/tmp/lumia-yt-cache")
 CACHE_MAX_AGE = 30 * 60
+DENO_V8_FLAGS = "--max-old-space-size=128"
+os.environ.setdefault("DENO_V8_FLAGS", DENO_V8_FLAGS)
 
 
 def yt_dlp_mux_to_file(watch_url, quality, output_path):
@@ -66,8 +68,6 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
         "yt-dlp",
         "--no-playlist",
         "--no-warnings",
-        "--extractor-args",
-        "youtube:player_client=android_vr,web",
         "-f",
         selector,
         "--merge-output-format",
@@ -78,7 +78,12 @@ def yt_dlp_mux_to_file(watch_url, quality, output_path):
         str(output_path),
         watch_url,
     ]
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    result = subprocess.run(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=dict(os.environ, DENO_V8_FLAGS=DENO_V8_FLAGS),
+    )
     if result.returncode != 0:
         error = result.stderr.decode("utf-8", errors="replace").strip()
         raise BackendError("yt-dlp: " + (error or "muxing failed"))
@@ -142,14 +147,23 @@ class BackendServer(ThreadingHTTPServer):
         self._video_info_cache = {}
         self._channel_info_cache = {}
         self._mux_locks = {}
+        self._stream_locks = {}
         self._cache_lock = threading.Lock()
         self._mux_locks_lock = threading.Lock()
+        self._stream_locks_lock = threading.Lock()
 
     def get_mux_lock(self, key):
         with self._mux_locks_lock:
             if key not in self._mux_locks:
                 self._mux_locks[key] = threading.Lock()
             return self._mux_locks[key]
+
+    def get_stream_lock(self, url, quality):
+        key = (url, quality)
+        with self._stream_locks_lock:
+            if key not in self._stream_locks:
+                self._stream_locks[key] = threading.Lock()
+            return self._stream_locks[key]
 
     def _video_cache_key(self, url):
         parsed = urlparse(url)
@@ -216,18 +230,31 @@ class BackendServer(ThreadingHTTPServer):
             self._stream_cache[key] = (stream, now + STREAM_CACHE_TTL)
         return stream
 
-    def paged(self, key, fetch_func, offset, limit):
+    def paged(self, key, fetch_func, offset, limit, max_results=None):
         now = time.time()
+        required = offset + limit
+        if max_results is not None:
+            required = min(required, max_results)
         with self._cache_lock:
             entry = self._results_cache.get(key)
             if entry and entry[1] > now:
                 results = entry[0]
+                complete_results = entry[2] if len(entry) > 2 else False
+                if len(results) < required and not complete_results:
+                    results = fetch_func(required)
+                    complete_results = len(results) > required
+                    self._results_cache[key] = (results, now + RESULT_CACHE_TTL, complete_results)
             else:
-                results = fetch_func()
-                self._results_cache[key] = (results, now + RESULT_CACHE_TTL)
+                results = fetch_func(required)
+                complete_results = len(results) > required
+                self._results_cache[key] = (results, now + RESULT_CACHE_TTL, complete_results)
+        if complete_results or max_results is None:
+            has_more = len(results) > offset + limit
+        else:
+            has_more = len(results) >= required and offset + limit < max_results
         return {
             "results": results[offset:offset + limit],
-            "has_more": len(results) > offset + limit,
+            "has_more": has_more,
         }
 
 
@@ -272,9 +299,10 @@ class RequestHandler(BaseHTTPRequestHandler):
                 offset, limit = self._paging(query)
                 payload = self.server.paged(
                     ("recommendations",),
-                    lambda: self.server.recommendations_func(SEARCH_PAGE_RESULTS),
+                    lambda fetch_limit: self.server.recommendations_func(fetch_limit),
                     offset,
                     limit,
+                    SEARCH_PAGE_RESULTS,
                 )
                 self._send_json(200, payload)
             elif parsed.path == "/api/search":
@@ -284,16 +312,18 @@ class RequestHandler(BaseHTTPRequestHandler):
                 if search_type == "channel":
                     payload = self.server.paged(
                         ("channel_search", query_text),
-                        lambda: self.server.channel_search_func(query_text, MAX_PAGE_RESULTS),
+                        lambda fetch_limit: self.server.channel_search_func(query_text, fetch_limit),
                         offset,
                         limit,
+                        MAX_PAGE_RESULTS,
                     )
                 else:
                     payload = self.server.paged(
                         ("video_search", query_text),
-                        lambda: self.server.search_func(query_text, SEARCH_PAGE_RESULTS),
+                        lambda fetch_limit: self.server.search_func(query_text, fetch_limit),
                         offset,
                         limit,
+                        SEARCH_PAGE_RESULTS,
                     )
                 self._send_json(200, payload)
             elif parsed.path == "/api/channel":
@@ -301,9 +331,10 @@ class RequestHandler(BaseHTTPRequestHandler):
                 offset, limit = self._paging(query)
                 payload = self.server.paged(
                     ("channel_videos", url),
-                    lambda: self.server.channel_videos_func(url, MAX_PAGE_RESULTS),
+                    lambda fetch_limit: self.server.channel_videos_func(url, fetch_limit),
                     offset,
                     limit,
+                    MAX_PAGE_RESULTS,
                 )
                 self._send_json(200, payload)
             elif parsed.path == "/api/info":
@@ -364,15 +395,20 @@ class RequestHandler(BaseHTTPRequestHandler):
         if not url:
             self._send_json(400, {"error": "missing url"})
             return
-        try:
-            stream = self.server.resolve_cached(url, quality)
-            if stream.get("kind") == "mux":
-                cache_file = self._mux_cache_file(url, quality, stream)
-                self._serve_file(cache_file)
-            else:
-                self._proxy_direct(stream)
-        except BackendError as exc:
-            self._send_json(502, {"error": str(exc)})
+        lock = self.server.get_stream_lock(url, quality)
+        with lock:
+            try:
+                stream = self.server.resolve_cached(url, quality)
+                cache_file = None
+                if stream.get("kind") == "mux":
+                    cache_file = self._mux_cache_file(url, quality, stream)
+            except BackendError as exc:
+                self._send_json(502, {"error": str(exc)})
+                return
+        if cache_file is not None:
+            self._serve_file(cache_file)
+        else:
+            self._proxy_direct(stream)
 
     def _cache_key(self, url, quality):
         parsed = urlparse(url)

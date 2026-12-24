@@ -113,6 +113,11 @@
                          FontSize="12"
                          MaxLines="1"
                          TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="ChannelVideoCount"
+                         Foreground="#FF808080"
+                         FontSize="12"
+                         MaxLines="1"
+                         TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </StackPanel>
         </Button>

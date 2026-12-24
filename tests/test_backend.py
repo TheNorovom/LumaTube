@@ -146,16 +146,9 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertEqual(youtube_backend._normalize_url("https://example.com/a.jpg"), "https://example.com/a.jpg")
         self.assertEqual(youtube_backend._normalize_url(""), "")
 
-    def test_youtube_extractor_args_use_lightweight_clients(self):
+    def test_youtube_uses_default_client_selection(self):
         options = youtube_backend._options()
-        self.assertEqual(
-            options["extractor_args"],
-            {
-                "youtube": {
-                    "player_client": ["android_vr", "web"],
-                }
-            },
-        )
+        self.assertNotIn("extractor_args", options)
 
     def test_best_thumbnail_checks_thumbnails_in_reverse_order(self):
         entry = {
@@ -225,12 +218,13 @@ class FormatSelectionTests(unittest.TestCase):
         self.assertEqual(targets, ["https://www.youtube.com/@handle/videos"])
         self.assertEqual([video["id"] for video in videos], ["v1"])
 
-    def test_search_videos_requests_sixty_results(self):
+    def test_search_videos_uses_requested_fetch_limit_and_flat_playlist(self):
         targets = []
+        options_seen = []
 
         class FakeYdl:
             def __init__(self, options):
-                pass
+                options_seen.append(options)
 
             def __enter__(self):
                 return self
@@ -246,7 +240,9 @@ class FormatSelectionTests(unittest.TestCase):
         fake_module.YoutubeDL = FakeYdl
         with mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
             youtube_backend.search_videos("test", 15)
-        self.assertEqual(targets, ["ytsearch60:test"])
+            youtube_backend.search_videos("test", 30)
+        self.assertEqual(targets, ["ytsearch15:test", "ytsearch30:test"])
+        self.assertTrue(all(item["extract_flat"] == "in_playlist" for item in options_seen))
 
     def test_get_video_info_uses_uploader_url_and_normalizes_avatar(self):
         class FakeYdl:
@@ -274,6 +270,7 @@ class FormatSelectionTests(unittest.TestCase):
             info = youtube_backend.get_video_info("https://www.youtube.com/watch?v=v1")
         self.assertEqual(info["channel_url"], "https://www.youtube.com/@channel")
         self.assertEqual(info["channel_thumbnail"], "https://yt3.ggpht.com/avatar.jpg")
+        self.assertEqual(info["channel_avatar"], info["channel_thumbnail"])
 
     def test_related_videos_exclude_current_video(self):
         results = [
@@ -314,7 +311,7 @@ class YtdlpCommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "cache.mp4"
 
-            def fake_run(command, stdout=None, stderr=None):
+            def fake_run(command, stdout=None, stderr=None, env=None):
                 index = command.index("-o")
                 Path(command[index + 1]).write_bytes(b"MP4")
                 return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
@@ -327,9 +324,10 @@ class YtdlpCommandTests(unittest.TestCase):
             self.assertIn("fps<=30", selector)
             self.assertIn("--merge-output-format", command)
             self.assertIn("ffmpeg:-movflags +faststart", command)
+            self.assertNotIn("--extractor-args", command)
             self.assertEqual(
-                command[command.index("--extractor-args") + 1],
-                "youtube:player_client=android_vr,web",
+                run.call_args[1]["env"]["DENO_V8_FLAGS"],
+                "--max-old-space-size=128",
             )
             self.assertTrue(output.exists())
 
@@ -346,6 +344,16 @@ class YtdlpCommandTests(unittest.TestCase):
 
 
 class VideoInfoCacheTests(unittest.TestCase):
+    def test_stream_lock_is_per_url_and_quality(self):
+        backend = BackendServer(("127.0.0.1", 0), "token")
+        try:
+            lock = backend.get_stream_lock("http://watch/1", "360")
+            self.assertIs(lock, backend.get_stream_lock("http://watch/1", "360"))
+            self.assertIsNot(lock, backend.get_stream_lock("http://watch/1", "720"))
+            self.assertIsNot(lock, backend.get_stream_lock("http://watch/2", "360"))
+        finally:
+            backend.server_close()
+
     def test_shared_cache_avoids_requests_across_qualities(self):
         calls = []
         info = {"id": "v1", "formats": sample_formats()}
@@ -369,10 +377,11 @@ class VideoInfoCacheTests(unittest.TestCase):
 class ChannelMetadataTests(unittest.TestCase):
     def test_channel_info_falls_back_to_root_avatar_and_formats_counters(self):
         root_calls = []
+        options_seen = []
 
         class FakeYdl:
             def __init__(self, options):
-                pass
+                options_seen.append(options)
 
             def __enter__(self):
                 return self
@@ -410,6 +419,7 @@ class ChannelMetadataTests(unittest.TestCase):
         self.assertEqual(info["subscriber_count"], "125K подписчиков")
         self.assertEqual(info["video_count"], "340 видео")
         self.assertEqual(len(root_calls), 2)
+        self.assertTrue(any(item.get("playlist_items") == "0" for item in options_seen))
 
     def test_comments_include_avatar_and_like_count(self):
         class FakeYdl:
@@ -617,7 +627,7 @@ class BackendServerTests(unittest.TestCase):
         self.assertEqual(len(second["results"]), 2)
         self.assertFalse(second["has_more"])
         self.assertEqual(len(self.recommendation_calls), 1)
-        self.assertEqual(self.recommendation_calls[0], 60)
+        self.assertEqual(self.recommendation_calls[0], 2)
 
     def test_search_pagination_uses_cache(self):
         calls = []

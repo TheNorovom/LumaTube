@@ -43,6 +43,7 @@ namespace YouTubeClient
             TitleText.Text = _videoItem.Title;
             ChannelText.Text = _videoItem.Channel;
             ChannelSubscribers.Text = string.Empty;
+            ChannelVideoCount.Text = string.Empty;
             _subscribed = false;
             UpdateSubscribeButton();
             LoadReaction();
@@ -150,21 +151,30 @@ namespace YouTubeClient
                 CommentsList.ItemsSource = _info.Comments;
                 CommentsTabButton.Content = "КОММЕНТАРИИ (" + _info.Comments.Count + ")";
                 UpdateReactionButtons();
-                if (!string.IsNullOrEmpty(_info.ChannelThumbnail))
+                string channelAvatar = !string.IsNullOrEmpty(_info.ChannelAvatar)
+                    ? _info.ChannelAvatar
+                    : _info.ChannelThumbnail;
+                if (!string.IsNullOrEmpty(channelAvatar))
                 {
                     ChannelAvatar.Source = new BitmapImage(
-                        _api.GetThumbnailUri(_info.ChannelThumbnail));
+                        _api.GetThumbnailUri(channelAvatar));
                 }
                 if (!string.IsNullOrEmpty(_info.ChannelUrl))
                 {
                     try
                     {
                         var channelInfo = await _api.GetChannelInfoAsync(_info.ChannelUrl);
-                        ChannelText.Text = channelInfo.Title;
+                        if (!string.IsNullOrEmpty(channelInfo.Title))
+                        {
+                            _info.Channel = channelInfo.Title;
+                        }
+                        ChannelText.Text = _info.Channel;
                         ChannelSubscribers.Text = channelInfo.SubscriberCount;
+                        ChannelVideoCount.Text = channelInfo.VideoCount ?? string.Empty;
                         if (!string.IsNullOrEmpty(channelInfo.ThumbnailUrl))
                         {
                             _info.ChannelThumbnail = channelInfo.ThumbnailUrl;
+                            _info.ChannelAvatar = channelInfo.ThumbnailUrl;
                             ChannelAvatar.Source = new BitmapImage(
                                 _api.GetThumbnailUri(channelInfo.ThumbnailUrl));
                         }
@@ -235,9 +245,11 @@ namespace YouTubeClient
             }
             var channel = new ChannelItem
             {
-                Title = ChannelText.Text,
+                Title = _info.Channel,
                 Url = _info.ChannelUrl,
-                ThumbnailUrl = _info.ChannelThumbnail,
+                ThumbnailUrl = !string.IsNullOrEmpty(_info.ChannelAvatar)
+                    ? _info.ChannelAvatar
+                    : _info.ChannelThumbnail,
                 Cover = ChannelAvatar.Source as BitmapImage,
                 SubscriberCount = ChannelSubscribers.Text
             };

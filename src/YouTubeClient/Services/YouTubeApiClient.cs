@@ -15,7 +15,10 @@ namespace YouTubeClient.Services
         public YouTubeApiClient(ServerSettings settings)
         {
             _settings = settings;
-            _transport = new AppNetworkTransport(settings);
+            _transport = new AppNetworkTransport(settings)
+            {
+                Timeout = TimeSpan.FromSeconds(60)
+            };
         }
 
         public async Task<SearchPage<VideoItem>> GetRecommendationsAsync(int offset, int limit)
@@ -63,13 +66,19 @@ namespace YouTubeClient.Services
         {
             string json = await _transport.GetStringAsync("/api/info?url=" + Uri.EscapeDataString(url));
             var root = JsonObject.Parse(json);
+            string channelAvatar = root.GetNamedString("channel_avatar", string.Empty);
+            if (string.IsNullOrEmpty(channelAvatar))
+            {
+                channelAvatar = root.GetNamedString("channel_thumbnail", string.Empty);
+            }
             var info = new VideoInfo
             {
                 Id = root.GetNamedString("id", string.Empty),
                 Title = root.GetNamedString("title", string.Empty),
                 Channel = root.GetNamedString("channel", string.Empty),
                 ChannelUrl = root.GetNamedString("channel_url", string.Empty),
-                ChannelThumbnail = root.GetNamedString("channel_thumbnail", string.Empty),
+                ChannelThumbnail = channelAvatar,
+                ChannelAvatar = channelAvatar,
                 ViewCount = (long)root.GetNamedNumber("view_count", 0),
                 LikeCount = (long)root.GetNamedNumber("like_count", 0),
                 UploadDate = root.GetNamedString("upload_date", string.Empty),

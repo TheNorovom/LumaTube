@@ -171,7 +171,8 @@ namespace YouTubeClient
             {
                 if (!cts.IsCancellationRequested)
                 {
-                    StatusText.Text = "Ошибка сети: " + ex.Message;
+                    _hasMore = true;
+                    StatusText.Text = "Ошибка сети: " + ex.Message + " Прокрутите для повтора.";
                 }
             }
             finally

@@ -62,7 +62,8 @@ namespace YouTubeClient
             }
             catch (Exception ex)
             {
-                StatusText.Text = "Ошибка сети: " + ex.Message;
+                _hasMore = true;
+                StatusText.Text = "Ошибка сети: " + ex.Message + " Прокрутите для повтора.";
             }
             finally
             {

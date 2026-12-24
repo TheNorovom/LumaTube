@@ -26,11 +26,6 @@ def _options(**extra):
         "noplaylist": True,
         "skip_download": True,
         "socket_timeout": 30,
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["android_vr", "web"],
-            }
-        },
     }
     options.update(extra)
     return options
@@ -85,10 +80,10 @@ def _entry_to_video(entry):
 def search_videos(query, limit=5):
     if not query or not query.strip():
         raise BackendError("empty search query")
-    limit = max(1, min(int(limit), 100))
+    limit = max(1, min(int(limit), 60))
     yt_dlp = _ydl()
-    target = "ytsearch60:{0}".format(query.strip())
-    with yt_dlp.YoutubeDL(_options(extract_flat=True)) as ydl:
+    target = "ytsearch{0}:{1}".format(limit, query.strip())
+    with yt_dlp.YoutubeDL(_options(extract_flat="in_playlist")) as ydl:
         info = ydl.extract_info(target, download=False)
     entries = info.get("entries") or []
     return [_entry_to_video(entry) for entry in entries if entry][:limit]
@@ -180,7 +175,7 @@ def get_channel_videos(url, limit=100):
 
 
 def get_recommendations(limit=100):
-    return search_videos("trending videos", max(60, limit))
+    return search_videos("trending videos", limit)
 
 
 def get_video_info(url):
@@ -198,6 +193,7 @@ def get_video_info(url):
             "thumbnails": info.get("channel_thumbnails") or [],
         })
     video["channel_thumbnail"] = _valid_thumbnail(channel_thumbnail)
+    video["channel_avatar"] = video["channel_thumbnail"]
     video["view_count"] = info.get("view_count") or 0
     video["like_count"] = info.get("like_count") or 0
     video["upload_date"] = info.get("upload_date") or ""
@@ -228,7 +224,7 @@ def get_channel_info(url):
         raise BackendError("invalid channel url")
     base_url = channel_base_url(url)
     yt_dlp = _ydl()
-    with yt_dlp.YoutubeDL(_options()) as ydl:
+    with yt_dlp.YoutubeDL(_options(playlist_items="0")) as ydl:
         info = ydl.extract_info(base_url, download=False)
     thumbnail = _best_thumbnail(info)
     followers = info.get("channel_follower_count") or info.get("follower_count") or 0
@@ -247,7 +243,7 @@ def get_channel_info(url):
         video_count = 0
     if not thumbnail:
         try:
-            with yt_dlp.YoutubeDL(_options()) as root_ydl:
+            with yt_dlp.YoutubeDL(_options(playlist_items="0")) as root_ydl:
                 root_info = root_ydl.extract_info(base_url, download=False)
             thumbnail = _best_thumbnail(root_info)
             for key in (
