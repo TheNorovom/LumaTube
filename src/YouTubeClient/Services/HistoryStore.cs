@@ -36,10 +36,6 @@ namespace YouTubeClient.Services
             try
             {
                 var file = await GetFileAsync();
-                if (file.Size == 0)
-                {
-                    return entries;
-                }
                 string json = await FileIO.ReadTextAsync(file);
                 if (string.IsNullOrWhiteSpace(json))
                 {
