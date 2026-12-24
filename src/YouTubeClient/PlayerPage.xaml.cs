@@ -23,6 +23,10 @@ namespace YouTubeClient
             {
                 QualityBox.SelectedIndex = 0;
             }
+            else
+            {
+                QualityBox.SelectedIndex = 1;
+            }
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -48,7 +52,7 @@ namespace YouTubeClient
             {
                 return;
             }
-            StatusText.Text = "Загрузка потока…";
+            StatusText.Text = "Подготовка " + SelectedQuality() + "p…";
             Player.Source = _api.GetPlaybackUri(_videoItem.Url, SelectedQuality());
             Player.Play();
         }

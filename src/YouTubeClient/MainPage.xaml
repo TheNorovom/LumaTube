@@ -53,11 +53,11 @@
       <ListView.ItemTemplate>
         <DataTemplate>
           <StackPanel Margin="0,4">
-            <Grid>
+            <Grid Height="160" Background="#FF000000">
               <Image Source="{Binding Cover}"
-                     Height="140"
-                     HorizontalAlignment="Stretch"
-                     Stretch="UniformToFill" />
+                     Stretch="Uniform"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center" />
               <Border HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
                       Margin="4"

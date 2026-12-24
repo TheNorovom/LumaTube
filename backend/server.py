@@ -12,9 +12,11 @@ Environment / CLI:
 """
 
 import argparse
+import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import subprocess
 import threading
@@ -41,10 +43,12 @@ RESULT_CACHE_TTL = 300
 CHUNK_SIZE = 64 * 1024
 MAX_PAGE_RESULTS = 100
 TOKEN_PATH = Path.home() / ".config" / "lumia-youtube" / "token.txt"
+CACHE_DIR = Path("/tmp/lumia-yt-cache")
+CACHE_MAX_AGE = 30 * 60
 
 
-def mux_mp4(video_url, video_headers, audio_url, audio_headers):
-    """Mux separate streams into fragmented MP4 without re-encoding."""
+def mux_mp4_to_file(video_url, video_headers, audio_url, audio_headers, output_path):
+    """Mux separate streams into a faststart MP4 file without re-encoding."""
     command = [
         "ffmpeg",
         "-loglevel",
@@ -60,12 +64,14 @@ def mux_mp4(video_url, video_headers, audio_url, audio_headers):
         "-c",
         "copy",
         "-movflags",
-        "frag_keyframe+empty_moov",
-        "-f",
-        "mp4",
-        "pipe:1",
+        "+faststart",
+        str(output_path),
     ]
-    return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with open(output_path, "wb") as output:
+        result = subprocess.run(command, stdout=output, stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        error = result.stderr.decode("utf-8", errors="replace").strip()
+        raise BackendError("ffmpeg: " + (error or "muxing failed"))
 
 
 class BackendServer(ThreadingHTTPServer):
@@ -236,13 +242,83 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
         try:
             stream = self.server.resolve_cached(url, quality)
+            if stream.get("kind") == "mux":
+                cache_file = self._mux_cache_file(url, quality, stream)
+                self._serve_file(cache_file)
+            else:
+                self._proxy_direct(stream)
         except BackendError as exc:
             self._send_json(502, {"error": str(exc)})
-            return
-        if stream.get("kind") == "mux":
-            self._mux_stream(stream)
-        else:
-            self._proxy_direct(stream)
+
+    def _cache_key(self, url, quality):
+        parsed = urlparse(url)
+        video_id = parse_qs(parsed.query).get("v", [""])[0]
+        if not video_id:
+            video_id = hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
+        safe = re.sub(r"[^A-Za-z0-9_-]", "_", video_id)
+        return "{0}_{1}".format(safe, quality or "default")
+
+    def _ensure_cache_dir(self):
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cutoff = time.time() - CACHE_MAX_AGE
+        for path in CACHE_DIR.glob("*.mp4*"):
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+            except OSError:
+                pass
+
+    def _mux_cache_file(self, url, quality, stream):
+        self._ensure_cache_dir()
+        output = CACHE_DIR / (self._cache_key(url, quality) + ".mp4")
+        if output.exists() and time.time() - output.stat().st_mtime < CACHE_MAX_AGE:
+            return output
+        temporary = output.with_suffix(".part")
+        mux_mp4_to_file(
+            stream["video_url"],
+            stream.get("video_headers") or {},
+            stream["audio_url"],
+            stream.get("audio_headers") or {},
+            temporary,
+        )
+        temporary.rename(output)
+        return output
+
+    def _serve_file(self, path):
+        file_size = path.stat().st_size
+        start = 0
+        end = file_size - 1
+        status = 200
+        range_header = self.headers.get("Range")
+        if range_header:
+            match = re.match(r"bytes=(\d+)-(\d*)", range_header)
+            if match:
+                start = int(match.group(1))
+                if match.group(2):
+                    end = min(int(match.group(2)), end)
+                if start >= file_size or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", "bytes */{0}".format(file_size))
+                    self.end_headers()
+                    return
+                status = 206
+        length = end - start + 1
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", "bytes {0}-{1}/{2}".format(start, end, file_size))
+        self.end_headers()
+        with open(path, "rb") as source:
+            source.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = source.read(min(CHUNK_SIZE, remaining))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
 
     def _proxy_direct(self, stream):
         headers = dict(stream.get("headers") or {})
@@ -273,35 +349,6 @@ class RequestHandler(BaseHTTPRequestHandler):
                 break
             self.wfile.write(chunk)
         upstream.close()
-
-    def _mux_stream(self, stream):
-        try:
-            process = mux_mp4(
-                stream["video_url"],
-                stream.get("video_headers") or {},
-                stream["audio_url"],
-                stream.get("audio_headers") or {},
-            )
-        except FileNotFoundError:
-            self._send_json(502, {"error": "ffmpeg is not installed on the server"})
-            return
-        first = process.stdout.read(CHUNK_SIZE)
-        if not first:
-            error = process.stderr.read().decode("utf-8", errors="replace").strip()
-            process.wait()
-            self._send_json(502, {"error": "ffmpeg: " + (error or "no data")})
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", "video/mp4")
-        self.end_headers()
-        self.wfile.write(first)
-        while True:
-            chunk = process.stdout.read(CHUNK_SIZE)
-            if not chunk:
-                break
-            self.wfile.write(chunk)
-        process.stdout.close()
-        process.wait()
 
 
 def resolve_token(cli_token, env_token=None):

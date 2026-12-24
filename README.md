@@ -1,6 +1,6 @@
-# YouTube Client for Windows 10 Mobile
+# LumaTube
 
-Нативный UWP-проект для Microsoft Lumia 640 XL, Windows 10 Mobile 1703 (build 15063), ARMv7. Веб-просмотр, Electron и React Native не используются.
+Нативный UWP-клиент YouTube для Microsoft Lumia 640 XL, Windows 10 Mobile 1703 (build 15063), ARMv7. Веб-просмотр, Electron и React Native не используются.
 
 > Proof of Concept, собранный с помощью ИИ под личное использование на Microsoft Lumia 640 XL (Windows 10 Mobile 1703).
 > Проект распространяется по принципу «как есть» (as-is) под лицензией **GNU GPL v3**. Архитектура и код открыты для энтузиастов.
@@ -10,41 +10,87 @@
 
 ![Build ARM APPX](https://github.com/TheNorovom/youtube-client/actions/workflows/build.yml/badge.svg)
 
+## Клиент-серверная архитектура
+
+LumaTube состоит из двух частей, которые работают вместе:
+
+- **`backend/` — Python API для Arch Linux.** Использует `yt-dlp` для поиска видео и каналов, метаданных и выбора прямого MP4-потока H.264+AAC, совместимого с аппаратным декодером Lumia. Если комбинированного формата для нужного качества нет, раздельные video/audio потоки склеиваются через `ffmpeg` без перекодирования. Поток и обложки проксируются через сервер с токеном и поддержкой HTTP `Range`.
+- **`src/YouTubeClient/` — нативный UWP-клиент.** Экран настроек (адрес сервера, порт, токен, режим 3G), поиск видео и каналов с бесконечной подгрузкой, страница канала и `PlayerPage` на базе нативного `MediaElement` с выбором качества 240p/360p/480p/720p.
+
+Клиент на Lumia общается только с вашим backend-сервером: напрямую обращаться к youtube.com, googlevideo.com и i.ytimg.com с телефона не требуется.
+
 ## Текущий статус
 
-Реализованы milestones 1–3:
+Реализовано:
 
-- решение и приложение с `TargetPlatformVersion` и `TargetPlatformMinVersion` `10.0.15063.0`;
-- конфигурации `Debug|ARM` и `Release|ARM` с .NET Native;
-- нативная тёмная XAML-оболочка без WebView;
-- собственный HTTPS-транспорт на `Windows.Web.Http.HttpClient` для общения с сервером-прокси и проверка соединения;
-- манифест только для `Windows.Mobile` с capability `internetClient`;
-- GitHub Actions на `windows-2022`, устанавливающий VS2017 Build Tools и Windows 10 SDK `10.0.15063.468`, собирающий оба APPX и проверяющий манифест и подпись;
-- статические проверки target/min-версии, ARM и отсутствия WebView;
-- backend-прокси на Python для Arch Linux, экран настроек сервера, поиск видео с лентой результатов и воспроизведение через `MediaElement` (`PlayerPage`) — детали в разделе «Сервер-прокси и поиск (milestone 3)».
+- нативная тёмная XAML-оболочка UWP без WebView, target/min version `10.0.15063.0`, конфигурации `Debug|ARM` и `Release|ARM` с .NET Native;
+- экран настроек сервера: адрес, порт, токен и режим 3G, сохранение в `LocalSettings` и проверка соединения;
+- поиск видео и каналов с пагинацией и бесконечной подгрузкой при пролистывании;
+- страница канала со списком его видео;
+- воспроизведение через `MediaElement` с транспортными контролами, выбором качества 240p/360p/480p/720p и понятными ошибками при `MediaFailed`;
+- обложки видео и каналов через прокси `/api/thumb`, в том числе компактный вариант для режима 3G;
+- Python backend с токеном (автогенерация и сохранение в `~/.config/lumia-youtube/token.txt`), кэшем прямых URL и кэшем склеенных MP4-файлов;
+- GitHub Actions: сборка ARM Debug и Release APPX, проверка манифеста и подписи, публикация artifacts.
 
-По-прежнему не реализованы каналы, подписки, избранное и история. Полный Fluent Design для build 15063 также не заявлен: интерфейс использует компактные элементы Windows 10 Mobile с тёмной темой. Установка backend и воспроизведение на реальном Lumia в песочнице не выполнялись.
+По-прежнему не реализованы подписки, история и избранное. Установка backend и воспроизведение на реальном Lumia в песочнице не выполнялись.
 
 ## Архитектура
 
 ```text
 /
+├── backend/
+│   ├── server.py              # HTTP API, прокси потока/обложек, кэши, токен
+│   ├── youtube_backend.py     # yt-dlp: поиск, метаданные, выбор форматов
+│   ├── requirements.txt
+│   └── README.md
 ├── src/
 │   └── YouTubeClient/
-│       ├── Networking/AppNetworkTransport.cs
 │       ├── App.xaml(.cs)
-│       ├── MainPage.xaml(.cs)
+│       ├── MainPage.xaml(.cs)       # поиск видео/каналов, бесконечная лента
+│       ├── SettingsPage.xaml(.cs)   # сервер, порт, токен, режим 3G
+│       ├── PlayerPage.xaml(.cs)     # MediaElement, качество, ошибки
+│       ├── ChannelPage.xaml(.cs)    # видео выбранного канала
 │       ├── Package.appxmanifest
+│       ├── YouTubeClient.csproj
+│       ├── project.json
+│       ├── Models/
+│       │   ├── ServerSettings.cs
+│       │   ├── VideoItem.cs
+│       │   ├── ChannelItem.cs
+│       │   └── SearchPage.cs
+│       ├── Networking/
+│       │   └── AppNetworkTransport.cs
+│       ├── Services/
+│       │   ├── YouTubeApiClient.cs
+│       │   └── VisualTree.cs
 │       ├── Properties/
 │       └── Assets/
-├── tests/test_project.py
+├── tests/
+│   ├── test_project.py
+│   └── test_backend.py
 ├── scripts/verify_appx.ps1
 ├── docs/networking.md
 ├── .github/workflows/build.yml
-└── YouTubeClient.sln
+├── YouTubeClient.sln
+├── LICENSE
+└── README.md
 ```
 
-UI, сетевой транспорт и манифест разделены по файлам. Дополнительные класс-библиотеки и абстракции не добавлены до появления реальной функциональности.
+UI, сетевой транспорт, модели и backend разделены по файлам. Клиент использует только HTTP API backend; прямого доступа к YouTube из APPX нет.
+
+## Сервер-прокси (backend)
+
+Backend написан на стандартной библиотеке Python и использует `yt-dlp`; для склейки раздельных потоков необходим `ffmpeg`.
+
+Основные эндпоинты (токен через `X-Api-Token` или `?token=`):
+
+- `GET /api/search?q=...&type=video|channel&offset=0&limit=15` — поиск с пагинацией;
+- `GET /api/channel?url=...&offset=0&limit=15` — видео канала с пагинацией;
+- `GET /api/info?url=...` — метаданные ролика;
+- `GET /api/stream?url=...&quality=240|360|480|720&token=...` — MP4 H.264+AAC с `Range`;
+- `GET /api/thumb?url=...&size=low&token=...` — обложки.
+
+Подробный запуск на Arch Linux: [backend/README.md](backend/README.md). Если токен не задан, он автоматически генерируется и сохраняется в `~/.config/lumia-youtube/token.txt`.
 
 ## Сборка через GitHub Actions
 
@@ -52,11 +98,12 @@ Workflow запускается при push в `main`, pull request и вруч�
 
 1. устанавливает Visual Studio 2017 Build Tools с UWP- и ARM-инструментами;
 2. устанавливает архивный Windows 10 SDK `10.0.15063.468` с UWP managed/native и SigningTools;
-3. восстанавливает `Microsoft.NETCore.UniversalWindowsPlatform` через NuGet;
-4. создаёт временный self-signed сертификат только для CI-подписи;
-5. собирает ARM Debug и Release в APPX;
-6. проверяет наличие `AppxManifest.xml` и `AppxSignature.p7x` и целевую семейство `Windows.Mobile 15063`;
-7. публикует artifacts `youtube-client-arm-debug` и `youtube-client-arm-release`.
+3. запускает юнит-тесты (`python -m unittest discover -s tests`);
+4. восстанавливает `Microsoft.NETCore.UniversalWindowsPlatform` через NuGet;
+5. создаёт временный self-signed сертификат только для CI-подписи;
+6. собирает ARM Debug и Release в APPX;
+7. проверяет наличие `AppxManifest.xml` и `AppxSignature.p7x` и целевую семейство `Windows.Mobile 15063`;
+8. публикует artifacts `youtube-client-arm-debug` и `youtube-client-arm-release`.
 
 Artifact содержит основной `.appx`, соответствующий открытый `.cer` и ARM framework-зависимости в `Dependencies/ARM`. Self-signed сертификат CI не заменяет Store-подпись и меняется при каждом запуске.
 
@@ -65,7 +112,7 @@ Artifact содержит основной `.appx`, соответствующи
 - Windows 10 с Visual Studio 2017 15.9 и workload Universal Windows Platform;
 - Windows 10 SDK `10.0.15063.468` — не более новый SDK как целевая версия;
 - NuGet и MSBuild 15.0;
-- Python 3 только для статических проверок.
+- Python 3 для юнит-тестов; для backend нужны `yt-dlp` и `ffmpeg`.
 
 Локальная сборка требует указать существующий PFX и его пароль через `PackageCertificateKeyFile`, `PackageCertificatePassword` и `PackageCertificateThumbprint`. Приватный ключ в репозиторий не добавляется.
 
@@ -74,28 +121,13 @@ Artifact содержит основной `.appx`, соответствующи
 1. Скачать ARM Release APPX, `.cer` и папку `Dependencies/ARM` из artifact последнего успешного workflow.
 2. Установить `.cer` в доверенные корневые сертификаты устройства и включить developer sideloading. Конкретные шаги зависят от разблокировки Windows 10 Mobile 1703 на устройстве.
 3. Если framework-пакеты ещё не установлены, сначала установить `.appx` из `Dependencies/ARM`, затем основной APPX через проводник или `WinAppDeployCmd`.
-4. Проверить, что устройство имеет Windows 10 Mobile build 15063 и ARM32. x86/x64/ARM64 APPX для Lumia не подходят.
+4. Указать в настройках приложения адрес и порт backend-сервера и токен.
+5. Проверить, что устройство имеет Windows 10 Mobile build 15063 и ARM32. x86/x64/ARM64 APPX для Lumia не подходят.
 
 Без доверенного сертификата и developer unlock установка self-signed APPX невозможна. Фактическая установка на Lumia пока не проверена.
 
-## Ограничения YouTube
+## Планы
 
-Официальный YouTube Data API v3 требует credentials и не предоставляет бесплатно все запрошенные функции. Он не даёт произвольную главную ленту, полную историю, избранное и готовые URL воспроизводимых потоков. Поэтому unofficial Innertube/scraping не добавлен, а недостающие функции не замаскированы заглушками. Подробности и статус сетевого компонента — в [networking.md](docs/networking.md).
-
-## Дальнейшие этапы
-
-- Этап 3: официальный API с явной конфигурацией credentials, нативные списки и детальный экран; воспроизведение только после проверки юридически и технически доступного потока.
-- Этап 4: документированное отделение сырого трафика от APPX; текущая строка конфигурации не применяется без формального описания.
-- Этап 5: измерение памяти и сети на реальном Lumia перед оптимизацией.
-
-## Сервер-прокси и поиск (milestone 3)
-
-- `backend/` — лёгкий Python API для Arch Linux: поиск через `yt-dlp`,
-  метаданные роликов и проксирование MP4 H.264+AAC с токеном и поддержкой
-  Range. Запуск и эндпоинты описаны в `backend/README.md`.
-- UWP-клиент общается только с этим сервером: экран настроек (адрес, порт,
-  токен в `LocalSettings`), поиск с лентой результатов и воспроизведение
-  через нативный `MediaElement` (`PlayerPage`).
-- Логика проверена юнит-тестами с моками `yt-dlp` и локальным upstream;
-  установка backend и воспроизведение на реальном Lumia в песочнице не
-  выполняются.
+- подписки, история просмотра и избранное;
+- полировка интерфейса под Metro / Windows 10 Mobile;
+- проверка backend и плеера на реальном Lumia 640 XL и Arch-сервере.

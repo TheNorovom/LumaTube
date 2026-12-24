@@ -1,9 +1,11 @@
 import io
 import json
+import os
 import re
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 import urllib.error
@@ -156,15 +158,6 @@ class UpstreamHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "video/mp4")
         self.end_headers()
         self.wfile.write(chunk)
-
-
-class FakeProcess:
-    def __init__(self, data=b"MUXDATA", error=b""):
-        self.stdout = io.BytesIO(data)
-        self.stderr = io.BytesIO(error)
-
-    def wait(self):
-        return 0
 
 
 class BackendServerTests(unittest.TestCase):
@@ -322,18 +315,39 @@ class BackendServerTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), UpstreamHandler.DATA)
 
-    def test_mux_stream(self):
+    def test_mux_stream_cached_file_with_range(self):
         self.backend.resolve_func = lambda url, quality: {
             "kind": "mux", "video_url": "http://v", "audio_url": "http://a",
             "video_headers": {}, "audio_headers": {},
         }
+        calls = []
+
+        def fake_mux(video_url, video_headers, audio_url, audio_headers, output_path):
+            calls.append(output_path)
+            Path(output_path).write_bytes(b"MUXDATA")
+
         try:
-            with mock.patch.object(backend_server, "mux_mp4", return_value=FakeProcess()):
-                path = "/api/stream?url=http://watch/1&quality=720&token=" + self.token
-                with self._get(path) as response:
-                    self.assertEqual(response.status, 200)
-                    self.assertEqual(response.headers.get("Content-Type"), "video/mp4")
-                    self.assertEqual(response.read(), b"MUXDATA")
+            with tempfile.TemporaryDirectory() as tmp:
+                cache_dir = Path(tmp)
+                old_file = cache_dir / "old.mp4"
+                old_file.write_bytes(b"old")
+                old_time = time.time() - 3600
+                os.utime(old_file, (old_time, old_time))
+                with mock.patch.object(backend_server, "CACHE_DIR", cache_dir), \
+                        mock.patch.object(backend_server, "mux_mp4_to_file", side_effect=fake_mux):
+                    path = "/api/stream?url=http://watch/1&quality=720&token=" + self.token
+                    with self._get(path) as response:
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(response.headers.get("Content-Type"), "video/mp4")
+                        self.assertEqual(response.headers.get("Content-Length"), str(len(b"MUXDATA")))
+                        self.assertEqual(response.headers.get("Accept-Ranges"), "bytes")
+                        self.assertEqual(response.read(), b"MUXDATA")
+                    with self._get(path, headers={"Range": "bytes=0-2"}) as response:
+                        self.assertEqual(response.status, 206)
+                        self.assertEqual(response.read(), b"MUX")
+                        self.assertEqual(response.headers.get("Content-Range"), "bytes 0-2/7")
+                    self.assertEqual(len(calls), 1)
+                    self.assertFalse(old_file.exists())
         finally:
             self.backend.resolve_func = self.direct_resolve
 
@@ -343,13 +357,15 @@ class BackendServerTests(unittest.TestCase):
             "video_headers": {}, "audio_headers": {},
         }
         try:
-            with mock.patch.object(backend_server, "mux_mp4",
-                                   return_value=FakeProcess(data=b"", error=b"bad stream")):
-                path = "/api/stream?url=http://watch/2&quality=720&token=" + self.token
-                with self.assertRaises(urllib.error.HTTPError) as ctx:
-                    self._get(path)
-                self.assertEqual(ctx.exception.code, 502)
-                self.assertIn("bad stream", ctx.exception.read().decode())
+            with tempfile.TemporaryDirectory() as tmp:
+                with mock.patch.object(backend_server, "CACHE_DIR", Path(tmp)), \
+                        mock.patch.object(backend_server, "mux_mp4_to_file",
+                                          side_effect=youtube_backend.BackendError("bad stream")):
+                    path = "/api/stream?url=http://watch/2&quality=720&token=" + self.token
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        self._get(path)
+                    self.assertEqual(ctx.exception.code, 502)
+                    self.assertIn("bad stream", ctx.exception.read().decode())
         finally:
             self.backend.resolve_func = self.direct_resolve
 
