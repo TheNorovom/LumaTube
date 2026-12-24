@@ -240,7 +240,9 @@ namespace YouTubeClient
             {
                 return;
             }
-            Clipboard.SetText(_videoItem.Url);
+            var package = new DataPackage();
+            package.SetText(_videoItem.Url);
+            Clipboard.SetContent(package);
             StatusText.Text = "Ссылка скопирована";
         }
 
