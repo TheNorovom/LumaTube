@@ -32,6 +32,7 @@ namespace YouTubeClient
                 return;
             }
             ChannelTitle.Text = _channel.Title;
+            UpdateChannelFollowers(_channel.SubscriberCount, _channel.Followers);
             if (_channel.Cover != null)
             {
                 ChannelAvatar.Source = _channel.Cover;
@@ -71,6 +72,17 @@ namespace YouTubeClient
             }
         }
 
+        private void UpdateChannelFollowers(string subscriberCount, long followers)
+        {
+            if (string.IsNullOrEmpty(subscriberCount) || subscriberCount == "0 подписчиков")
+            {
+                subscriberCount = followers > 0
+                    ? followers.ToString() + " подписчиков"
+                    : "Подписчики: н/д";
+            }
+            ChannelFollowers.Text = subscriberCount;
+        }
+
         private async Task LoadChannelInfoAsync()
         {
             try
@@ -80,11 +92,7 @@ namespace YouTubeClient
                 {
                     ChannelTitle.Text = info.Title;
                 }
-                ChannelFollowers.Text = !string.IsNullOrEmpty(info.SubscriberCount)
-                    ? info.SubscriberCount
-                    : (!string.IsNullOrEmpty(_channel.SubscriberCount)
-                        ? _channel.SubscriberCount
-                        : (info.Followers > 0 ? info.Followers.ToString() + " подписчиков" : string.Empty));
+                UpdateChannelFollowers(info.SubscriberCount, info.Followers);
                 ChannelVideoCount.Text = !string.IsNullOrEmpty(info.VideoCount)
                     ? info.VideoCount
                     : (_channel.VideoCount ?? string.Empty);

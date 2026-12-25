@@ -25,9 +25,9 @@ python3 server.py --host 0.0.0.0 --port 8080
 Для запуска после перезагрузки оформите systemd-юнит или используйте ваш текущий
 способ запуска служб.
 
-## Аккаунт YouTube и cookies.txt
+## cookies.txt на сервере
 
-Для персональной ленты рекомендаций установите `cookies.txt` вручную на сервере; мобильное приложение только показывает статус аккаунта.
+`cookies.txt` используется исключительно для обхода антибот-проверок YouTube («Sign in to confirm you’re not a bot») и доступа к видео с возрастными ограничениями при поиске и воспроизведении. Файл устанавливается вручную на сервере; мобильное приложение только показывает его статус.
 
 1. На ПК откройте браузер в режиме Инкогнито и войдите в YouTube.
 2. Экспортируйте cookies в формате Netscape с помощью менеджера cookies браузера или расширения и сохраните файл как `cookies.txt`.
@@ -43,7 +43,7 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 5. Проверьте статус через `GET /api/account/status` с токеном. Не публикуйте содержимое файла и не добавляйте его в Git.
 
-Файл автоматически передаётся всем вызовам `yt-dlp` и CLI mux через `cookiefile` / `--cookies`. Содержимое cookies не печатается в логи. `GET /api/account/status` возвращает только статус и путь файла, `DELETE /api/account/cookies` выполняет выход через API.
+Файл автоматически передаётся всем вызовам `yt-dlp` и CLI mux через `cookiefile` / `--cookies` для bot-check и возрастных видео. Содержимое cookies не печатается в логи. `GET /api/account/status` возвращает только наличие файла и путь; `DELETE /api/account/cookies` удаляет файл.
 
 ## API
 
@@ -53,10 +53,10 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 - `GET /api/health` — проверка доступности без токена.
 - `GET /api/status` — проверка токена (`X-Api-Token`).
-- `GET /api/account/status` — статус авторизации через cookies.txt;
+- `GET /api/account/status` — наличие cookies.txt на сервере;
 - `POST /api/account/cookies` — сохранить содержимое cookies.txt (тело запроса);
-- `DELETE /api/account/cookies` — удалить cookies.txt и завершить авторизацию;
-- `GET /api/recommendations?offset=0&limit=15` — стартовая лента рекомендаций
+- `DELETE /api/account/cookies` — удалить cookies.txt;
+- `GET /api/recommendations?offset=0&limit=15` — популярная лента (trending)
   с пагинацией и кэшем на 5 минут;
 - `GET /api/search?q=...&type=video|channel&offset=0&limit=15` — поиск видео
   или каналов с пагинацией; ответ содержит `results` и `has_more`, выдача
@@ -70,8 +70,8 @@ python3 server.py --host 0.0.0.0 --port 8080
 - `GET /api/thumb?url=<image-url>&size=low&square=1&token=...` — обложки
   с правильным `Content-Type`; `size=low` подменяет `hqdefault.jpg` на
   `mqdefault.jpg`, `square=1` масштабирует изображение до 176×176.
-- `GET /api/stream?url=<watch-url>&quality=240|360|480|720&token=...` —
-  MP4 H.264+AAC с `Content-Length` и `Range`. Если комбинированного формата
+- `GET /api/stream?url=<watch-url>&quality=360&token=...` —
+  стабильный MP4 H.264+AAC с `Content-Length` и `Range`. Если комбинированного формата
   нет, сервер вызывает `yt-dlp` с селектором нужного качества и сохраняет
   результат в кэш-файл `/tmp/lumia-yt-cache/`. При ошибке `yt-dlp` сервер
   возвращает JSON `502` с текстом `stderr`;
@@ -85,7 +85,10 @@ http://192.168.0.107:8080/api/stream?url=...&token=...
 
 ## Известные ограничения (тест на Lumia 640 XL)
 
-По результатам реального тестирования на Microsoft Lumia 640 XL (Windows 10 Mobile 1703) стабильно воспроизводятся 144p, 360p и аудио. Качества 240p, 480p и 720p на данный момент могут выдавать ошибку загрузки.
+По сообщениям о тестировании на Microsoft Lumia 640 XL (Windows 10 Mobile 1703):
+
+- Персональные рекомендации YouTube, облачная история просмотров, синхронизация статуса подписок и отправка лайков на серверы YouTube не поддерживаются. Кнопки «Подписаться» и «Нравится» работают только локально в интерфейсе клиента.
+- Стабильно воспроизводится только качество `360p` и аудио-поток. Качества `144p`, `240p`, `480p` и `720p` на данный момент не поддерживаются/недоступны.
 
 ## Ограничения
 

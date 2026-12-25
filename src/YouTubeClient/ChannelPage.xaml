@@ -29,7 +29,8 @@
                      TextWrapping="Wrap" />
           <TextBlock x:Name="ChannelFollowers"
                      Foreground="#FFB0B0B0"
-                     FontSize="13" />
+                     FontSize="13"
+                     Text="Подписчики: н/д" />
           <TextBlock x:Name="ChannelVideoCount"
                      Foreground="#FF808080"
                      FontSize="12" />

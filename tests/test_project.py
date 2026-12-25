@@ -104,6 +104,13 @@ class ProjectTests(unittest.TestCase):
         self.assertNotIn("OnPasteCookiesClick", code)
         self.assertNotIn("Clipboard", code)
 
+    def test_channel_page_handles_missing_subscriber_count(self):
+        xaml = (ROOT / "src/YouTubeClient/ChannelPage.xaml").read_text(encoding="utf-8")
+        code = (ROOT / "src/YouTubeClient/ChannelPage.xaml.cs").read_text(encoding="utf-8")
+        self.assertIn('Text="Подписчики: н/д"', xaml)
+        self.assertIn('"Подписчики: н/д"', code)
+        self.assertIn("UpdateChannelFollowers", code)
+
     def test_solution_and_sources_do_not_use_webview(self):
         solution = (ROOT / "YouTubeClient.sln").read_text(encoding="utf-8")
         self.assertIn("Debug|ARM = Debug|ARM", solution)
