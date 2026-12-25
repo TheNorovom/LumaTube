@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using YouTubeClient.Models;
@@ -44,8 +43,8 @@ namespace YouTubeClient
         private void UpdateAccountStatus(AccountStatus status)
         {
             AccountStatusText.Text = status.Authenticated
-                ? "Аккаунт подключён (cookies.txt)"
-                : "Гостевой режим";
+                ? "cookies.txt подключён на сервере"
+                : "cookies.txt не подключён на сервере";
         }
 
         private async Task LoadAccountStatusAsync()
@@ -58,7 +57,7 @@ namespace YouTubeClient
             }
             catch (Exception ex)
             {
-                AccountStatusText.Text = "Гостевой режим";
+                AccountStatusText.Text = "Статус cookies.txt недоступен";
                 StatusText.Text = "Не удалось проверить аккаунт: " + ex.Message;
             }
         }
@@ -94,81 +93,6 @@ namespace YouTubeClient
             catch (Exception ex)
             {
                 StatusText.Text = "Ошибка соединения: " + ex.Message;
-            }
-        }
-
-        private async void OnCheckAccountClick(object sender, RoutedEventArgs e)
-        {
-            StatusText.Text = "Проверка аккаунта…";
-            try
-            {
-                var api = new YouTubeApiClient(ReadSettings());
-                var status = await api.GetAccountStatusAsync();
-                UpdateAccountStatus(status);
-                StatusText.Text = status.Authenticated ? "Аккаунт проверен." : "Гостевой режим.";
-            }
-            catch (Exception ex)
-            {
-                StatusText.Text = "Ошибка проверки аккаунта: " + ex.Message;
-            }
-        }
-
-        private async void OnPasteCookiesClick(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var content = Clipboard.GetContent();
-                string cookies = await content.GetTextAsync();
-                if (string.IsNullOrWhiteSpace(cookies))
-                {
-                    StatusText.Text = "Буфер обмена пуст.";
-                    return;
-                }
-                CookiesBox.Password = cookies;
-                StatusText.Text = "Cookies вставлены. Нажмите «Сохранить аккаунт».";
-            }
-            catch (Exception ex)
-            {
-                StatusText.Text = "Не удалось прочитать буфер обмена: " + ex.Message;
-            }
-        }
-
-        private async void OnSaveAccountClick(object sender, RoutedEventArgs e)
-        {
-            string cookies = CookiesBox.Password;
-            CookiesBox.Password = string.Empty;
-            if (string.IsNullOrWhiteSpace(cookies))
-            {
-                StatusText.Text = "Вставьте содержимое cookies.txt.";
-                return;
-            }
-            try
-            {
-                var api = new YouTubeApiClient(ReadSettings());
-                StatusText.Text = "Сохранение аккаунта…";
-                var status = await api.SaveCookiesAsync(cookies);
-                UpdateAccountStatus(status);
-                StatusText.Text = "Аккаунт сохранён на сервере.";
-            }
-            catch (Exception ex)
-            {
-                StatusText.Text = "Ошибка сохранения аккаунта: " + ex.Message;
-            }
-        }
-
-        private async void OnLogoutAccountClick(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var api = new YouTubeApiClient(ReadSettings());
-                var status = await api.DeleteCookiesAsync();
-                CookiesBox.Password = string.Empty;
-                UpdateAccountStatus(status);
-                StatusText.Text = "Выход из аккаунта выполнен.";
-            }
-            catch (Exception ex)
-            {
-                StatusText.Text = "Ошибка выхода из аккаунта: " + ex.Message;
             }
         }
 

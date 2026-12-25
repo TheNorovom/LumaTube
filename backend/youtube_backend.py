@@ -261,15 +261,41 @@ def get_channel_videos(url, limit=100):
     return [_entry_to_video(entry) for entry in entries if entry][:limit]
 
 
+def _flatten_nested_entries(entries):
+    flattened = []
+    for entry in entries or []:
+        if not entry:
+            continue
+        nested = entry.get("entries")
+        if nested:
+            flattened.extend(_flatten_nested_entries(nested))
+        else:
+            flattened.append(entry)
+    return flattened
+
+
 def get_recommendations(limit=100):
     if not cookies_file_exists():
         return search_videos("trending videos", limit)
     limit = max(1, min(int(limit), 60))
-    yt_dlp = _ydl()
-    with yt_dlp.YoutubeDL(_options(extract_flat="in_playlist")) as ydl:
-        info = ydl.extract_info("https://www.youtube.com/", download=False)
-    entries = _flatten_channel_entries(info.get("entries") or [])
-    return [_entry_to_video(entry) for entry in entries if entry][:limit]
+    targets = (
+        "https://www.youtube.com/feed/recommended",
+        "https://www.youtube.com/",
+        "https://www.youtube.com/feed/subscriptions",
+    )
+    for target in targets:
+        try:
+            yt_dlp = _ydl()
+            with yt_dlp.YoutubeDL(_options(extract_flat="in_playlist", noplaylist=False)) as ydl:
+                info = ydl.extract_info(target, download=False)
+            entries = _flatten_nested_entries(info.get("entries") or [])
+            videos = [_entry_to_video(entry) for entry in entries]
+            videos = [video for video in videos if video.get("id") or video.get("url")]
+            if videos:
+                return videos[:limit]
+        except Exception:
+            continue
+    return search_videos("trending videos", limit)
 
 
 def get_video_info(url):

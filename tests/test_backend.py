@@ -190,7 +190,7 @@ class FormatSelectionTests(unittest.TestCase):
             self.assertNotIn("cookiefile", options)
             self.assertEqual(args, [])
 
-    def test_recommendations_use_youtube_home_with_cookies(self):
+    def test_recommendations_try_personal_feeds_and_flatten_nested_entries(self):
         targets = []
         options_seen = []
 
@@ -206,7 +206,19 @@ class FormatSelectionTests(unittest.TestCase):
 
             def extract_info(self, url, download=False):
                 targets.append(url)
-                return {"entries": [{"id": "v1", "title": "Video", "url": "http://watch/v1"}]}
+                if url == "https://www.youtube.com/feed/recommended":
+                    return {"entries": []}
+                if url == "https://www.youtube.com/":
+                    return {"entries": [{
+                        "title": "Shelf",
+                        "entries": [
+                            {"id": "nested", "title": "Nested", "url": "http://watch/nested"},
+                            {"entries": [
+                                {"id": "deep", "title": "Deep", "url": "http://watch/deep"},
+                            ]},
+                        ],
+                    }]}
+                return {"entries": []}
 
         fake_module = mock.Mock()
         fake_module.YoutubeDL = FakeYdl
@@ -216,10 +228,48 @@ class FormatSelectionTests(unittest.TestCase):
             with mock.patch.object(youtube_backend, "COOKIES_PATH", path), \
                     mock.patch.object(youtube_backend, "_ydl", return_value=fake_module):
                 videos = youtube_backend.get_recommendations(15)
-        self.assertEqual(targets, ["https://www.youtube.com/"])
+        self.assertEqual(targets, [
+            "https://www.youtube.com/feed/recommended",
+            "https://www.youtube.com/",
+        ])
         self.assertEqual(options_seen[0]["cookiefile"], str(path))
         self.assertEqual(options_seen[0]["extract_flat"], "in_playlist")
-        self.assertEqual(videos[0]["id"], "v1")
+        self.assertFalse(options_seen[0]["noplaylist"])
+        self.assertEqual([video["id"] for video in videos], ["nested", "deep"])
+
+    def test_recommendations_fall_back_to_trending_when_feeds_are_empty(self):
+        targets = []
+
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                targets.append(url)
+                return {"entries": []}
+
+        fake_module = mock.Mock()
+        fake_module.YoutubeDL = FakeYdl
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cookies.txt"
+            path.write_bytes(b"test-only-cookie-data")
+            with mock.patch.object(youtube_backend, "COOKIES_PATH", path), \
+                    mock.patch.object(youtube_backend, "_ydl", return_value=fake_module), \
+                    mock.patch.object(youtube_backend, "search_videos", return_value=[{"id": "trending"}]) as search:
+                videos = youtube_backend.get_recommendations(15)
+        self.assertEqual(targets, [
+            "https://www.youtube.com/feed/recommended",
+            "https://www.youtube.com/",
+            "https://www.youtube.com/feed/subscriptions",
+        ])
+        search.assert_called_once_with("trending videos", 15)
+        self.assertEqual(videos[0]["id"], "trending")
 
     def test_format_subscribers(self):
         self.assertEqual(youtube_backend.format_subscribers(1200000), "1.2M подписчиков")

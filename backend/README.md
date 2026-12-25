@@ -27,13 +27,23 @@ python3 server.py --host 0.0.0.0 --port 8080
 
 ## Аккаунт YouTube и cookies.txt
 
-Для персональной ленты рекомендаций экспортируйте `cookies.txt` из браузера на ПК
-и скопируйте файл на сервер в `~/.config/lumia-youtube/cookies.txt` с правами
-`0600`, либо отправьте содержимое через `POST /api/account/cookies` из настроек
-приложения. Файл автоматически передаётся всем вызовам `yt-dlp` и CLI mux через
-`cookiefile` / `--cookies`. Содержимое cookies не печатается в логи и не должно
-попадать в Git. `GET /api/account/status` возвращает только статус и путь файла,
-`DELETE /api/account/cookies` выполняет выход.
+Для персональной ленты рекомендаций установите `cookies.txt` вручную на сервере; мобильное приложение только показывает статус аккаунта.
+
+1. На ПК откройте браузер в режиме Инкогнито и войдите в YouTube.
+2. Экспортируйте cookies в формате Netscape с помощью менеджера cookies браузера или расширения и сохраните файл как `cookies.txt`.
+3. Закройте вкладку Инкогнито, не нажимая «Выйти» из аккаунта YouTube, чтобы не спровоцировать ротацию токенов.
+4. Скопируйте файл на сервер:
+
+   ```bash
+   mkdir -p ~/.config/lumia-youtube
+   cp ~/Downloads/cookies.txt ~/.config/lumia-youtube/cookies.txt
+   chmod 600 ~/.config/lumia-youtube/cookies.txt
+   sudo systemctl restart lumatube
+   ```
+
+5. Проверьте статус через `GET /api/account/status` с токеном. Не публикуйте содержимое файла и не добавляйте его в Git.
+
+Файл автоматически передаётся всем вызовам `yt-dlp` и CLI mux через `cookiefile` / `--cookies`. Содержимое cookies не печатается в логи. `GET /api/account/status` возвращает только статус и путь файла, `DELETE /api/account/cookies` выполняет выход через API.
 
 ## API
 
@@ -72,6 +82,10 @@ python3 server.py --host 0.0.0.0 --port 8080
 http://192.168.0.107:8080/api/search?q=test&token=...
 http://192.168.0.107:8080/api/stream?url=...&token=...
 ```
+
+## Известные ограничения (тест на Lumia 640 XL)
+
+По результатам реального тестирования на Microsoft Lumia 640 XL (Windows 10 Mobile 1703) стабильно воспроизводятся 144p, 360p и аудио. Качества 240p, 480p и 720p на данный момент могут выдавать ошибку загрузки.
 
 ## Ограничения
 

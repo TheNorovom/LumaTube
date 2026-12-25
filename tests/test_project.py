@@ -96,6 +96,14 @@ class ProjectTests(unittest.TestCase):
         for name in ("SettingsPage.xaml", "PlayerPage.xaml", "ChannelPage.xaml", "HistoryPage.xaml"):
             self.assertIn(name, page_items)
 
+    def test_settings_account_has_status_and_server_cookie_path(self):
+        xaml = (ROOT / "src/YouTubeClient/SettingsPage.xaml").read_text(encoding="utf-8")
+        code = (ROOT / "src/YouTubeClient/SettingsPage.xaml.cs").read_text(encoding="utf-8")
+        self.assertIn("~/.config/lumia-youtube/cookies.txt", xaml)
+        self.assertNotIn("CookiesBox", xaml)
+        self.assertNotIn("OnPasteCookiesClick", code)
+        self.assertNotIn("Clipboard", code)
+
     def test_solution_and_sources_do_not_use_webview(self):
         solution = (ROOT / "YouTubeClient.sln").read_text(encoding="utf-8")
         self.assertIn("Debug|ARM = Debug|ARM", solution)
